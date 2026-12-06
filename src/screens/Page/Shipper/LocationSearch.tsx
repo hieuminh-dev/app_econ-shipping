@@ -16,7 +16,7 @@ import { getDirections } from '../../../services/directions.service';
 import { updateShipperLocation } from '../../../services/shipper.service';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useNavigation } from '@react-navigation/native';
-import Geolocation from '@react-native-community/geolocation';
+import * as Location from 'expo-location';
 import { styled } from 'nativewind';
 
 interface Location {
@@ -69,21 +69,35 @@ const LocationSearch = () => {
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
   const navigation = useNavigation();
-  const watchIdRef = useRef<number | null>(null);
+  const watchIdRef = useRef<Location.LocationSubscription | null>(null);
   const mapRef = useRef<MapView | null>(null);
 
   useEffect(() => {
-    // extractLocationFromLoginData();
+    let isMounted = true;
 
-    Geolocation.setRNConfiguration({
-      skipPermissionRequests: false,
-      authorizationLevel: 'whenInUse',
-      locationProvider: 'auto'
-    });
+    const loadCurrentLocation = async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          return;
+        }
 
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+        if (isMounted) {
+          await fetchLocationAddress(position.coords.latitude, position.coords.longitude);
+        }
+      } catch (error) {
+        console.error('Error getting current location:', error);
+      }
+    };
+
+    loadCurrentLocation();
     return () => {
-      if (watchIdRef.current !== null) {
-        Geolocation.clearWatch(watchIdRef.current);
+      isMounted = false;
+      if (watchIdRef.current) {
+        watchIdRef.current.remove();
         watchIdRef.current = null;
       }
     };
@@ -111,15 +125,6 @@ const LocationSearch = () => {
     return value * Math.PI / 180;
   };
 
-  useEffect(() => {
-    Geolocation.getCurrentPosition(position => {
-      if (position.coords) {
-        fetchLocationAddress(position.coords.latitude, position.coords.longitude);
-      }
-    });
-    
-  }, []);
-  
   const fetchLocationAddress = async (lat: number, long: number) => {
     try {
       const result = await reverseGeoCode({ lat, long });
@@ -149,17 +154,28 @@ const LocationSearch = () => {
       console.error('Error getting location address:', error);
     }
   };
-  const startLocationTracking = () => {
-    if (watchIdRef.current !== null) {
+  const startLocationTracking = async () => {
+    if (watchIdRef.current) {
       stopLocationTracking();
       return;
     }
 
-    setIsTracking(true);
-    Alert.alert('Thông báo', 'Đang bắt đầu theo dõi vị trí của bạn...');
-
     try {
-      watchIdRef.current = Geolocation.watchPosition(
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Quyền vị trí', 'Vui lòng cấp quyền vị trí để bắt đầu theo dõi.');
+        return;
+      }
+
+      setIsTracking(true);
+      Alert.alert('Thông báo', 'Đang bắt đầu theo dõi vị trí của bạn...');
+
+      watchIdRef.current = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.High,
+          distanceInterval: 10,
+          timeInterval: 5000,
+        },
         position => {
           const { latitude, longitude, accuracy: posAccuracy } = position.coords;
           const newLocation = {
@@ -209,31 +225,19 @@ const LocationSearch = () => {
               console.error('Lỗi khi di chuyển bản đồ:', err);
             }
           }
-        },
-        error => {
-          console.error('Lỗi khi theo dõi vị trí:', error);
-          Alert.alert('Lỗi', 'Không thể theo dõi vị trí: ' + error.message);
-          setIsTracking(false);
-          watchIdRef.current = null;
-        },
-        { 
-          enableHighAccuracy: true,
-          distanceFilter: 10,
-          interval: 5000,
-          fastestInterval: 2000,
-          timeout: 10000 // Timeout 10 giây để tránh treo app
         }
       );
     } catch (error) {
       console.error('Lỗi khi khởi tạo theo dõi vị trí:', error);
       Alert.alert('Lỗi', 'Không thể bắt đầu theo dõi vị trí. Vui lòng thử lại sau.');
       setIsTracking(false);
+      watchIdRef.current = null;
     }
   };
 
   const stopLocationTracking = () => {
-    if (watchIdRef.current !== null) {
-      Geolocation.clearWatch(watchIdRef.current);
+    if (watchIdRef.current) {
+      watchIdRef.current.remove();
       watchIdRef.current = null;
       setIsTracking(false);
       Alert.alert('Thông báo', 'Đã dừng theo dõi vị trí');

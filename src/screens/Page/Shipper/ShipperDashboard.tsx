@@ -15,7 +15,7 @@ import ShipperOrderManagement from './ShipperOrderManagement';
 import { useNavigation } from '@react-navigation/native';
 import ShipperMenu from './ShipperMenu';
 import { logout } from '../../../services/auth.service';
-import Geolocation from '@react-native-community/geolocation';
+import * as Location from 'expo-location';
 import { reverseGeoCode } from '../../../services/geocoding.service';
 import MapView, { Marker } from 'react-native-maps';
 import avatar from '../../../assets/images/avatar.jpg'
@@ -53,11 +53,30 @@ const ShipperDashboard = () => {
   }, []);
   
   useEffect(() => {
-    Geolocation.getCurrentPosition(position => {
-      if (position.coords) {
-        fetchLocationAddress(position.coords.latitude, position.coords.longitude);
+    let isMounted = true;
+
+    const loadCurrentLocation = async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          return;
+        }
+
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (isMounted) {
+          await fetchLocationAddress(position.coords.latitude, position.coords.longitude);
+        }
+      } catch (error) {
+        console.error('Error getting current location:', error);
       }
-    });
+    };
+
+    loadCurrentLocation();
+    return () => {
+      isMounted = false;
+    };
   }, []);
   
   const fetchLocationAddress = async (lat: number, long: number) => {

@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, Image, ScrollView, FlatList, ActivityIndi
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
+import { getBackendImageUrl } from '../../../../config/api.config';
 import { getCustomerOrderDetails } from '../../../../services/customer.service';
 import MapView, { Marker, Region, Polyline, PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
 import { forwardGeoCode } from '../../../../services/geocoding.service';
@@ -542,7 +543,7 @@ const OrderDetailScreen = () => {
                 {order.packagePhotos.map((item, index) => (
                   <Image
                     key={`photo-${index}`}
-                    source={{ uri: item.startsWith('http') ? item : `https://ghtk-backend.onrender.com/data/img/${item}` }}
+                    source={{ uri: getBackendImageUrl(item) }}
                     className="w-60 h-60 rounded-lg mr-2"
                     resizeMode="cover"
                   />

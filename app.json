@@ -4,6 +4,10 @@
     "slug": "App_Shop",
     "version": "1.0.0",
     "orientation": "portrait",
+    "platforms": [
+      "android",
+      "ios"
+    ],
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
@@ -16,6 +20,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.hapdev.appshop",
       "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SFlash uses your location to show nearby addresses and help shippers navigate deliveries.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -29,6 +34,14 @@
     "web": {
       "favicon": "./assets/icon.png"
     },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SFlash uses your location to show nearby addresses and help shippers navigate deliveries."
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "c04c8428-3cd1-4326-8666-f0c77bf65c79"

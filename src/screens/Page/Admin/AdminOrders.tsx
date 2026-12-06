@@ -10,6 +10,7 @@ import {
   ScrollView
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { getBackendImageUrl } from '../../../config/api.config';
 import { getAdminOrders, updateOrderStatus, assignShipper, approveOrder, cancelOrder, getAllUsers } from '../../../services/admin.service';
 
 interface Order {
@@ -41,8 +42,7 @@ const AdminOrders = () => {
   const [availableShippers, setAvailableShippers] = useState<any[]>([]);
 
   const getFullPhotoUrl = (photoUrl: string) => {
-    if (photoUrl.startsWith('http')) return photoUrl;
-    return `https://ghtk-backend.onrender.com/data/img/${photoUrl}`;
+    return getBackendImageUrl(photoUrl);
   };
 
   useEffect(() => {

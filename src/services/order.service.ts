@@ -3,8 +3,9 @@ import * as FileSystem from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { getAuthToken } from '../config/auth.config';
 import { jwtDecode } from 'jwt-decode';
+import { API_BASE_URL } from '../config/api.config';
 
-const API_URL = 'https://ghtk-backend.onrender.com/api';
+const API_URL = API_BASE_URL;
 
 interface DecodedToken {
   userId: number;

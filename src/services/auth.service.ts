@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { setAuthToken, checkAsyncStorage, removeAuthToken } from '../config/auth.config'; // Import setAuthToken, checkAsyncStorage và removeAuthToken
-
-const API_URL = 'https://ghtk-backend.onrender.com/api';
+import { API_BASE_URL } from '../config/api.config';
+const API_URL = API_BASE_URL;
 
 interface RegisterData {
   email: string;

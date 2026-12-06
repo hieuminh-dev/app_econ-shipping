@@ -10,6 +10,7 @@ import {
   ScrollView
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { getBackendImageUrl } from '../../../config/api.config';
 import { getShipperOrders, updateOrderStatus } from "../../../services/shipper.service";
 
 interface Order {
@@ -41,8 +42,7 @@ const ShipperOrderManagement = () => {
   const [modalVisible, setModalVisible] = useState(false);
 
   const getFullPhotoUrl = (photoUrl: string) => {
-    if (photoUrl.startsWith('http')) return photoUrl;
-    return `https://ghtk-backend.onrender.com/data/img/${photoUrl}`;
+    return getBackendImageUrl(photoUrl);
   };
 
   useEffect(() => {
