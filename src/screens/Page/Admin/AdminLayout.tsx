@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AdminMenu from './AdminMenu';
@@ -35,8 +35,10 @@ const AdminLayout = () => {
 
           return <Ionicons name={iconName} size={size} color={color} />;
         },
-        tabBarActiveTintColor: '#2563EB',
-        tabBarInactiveTintColor: 'gray',
+        tabBarActiveTintColor: '#1768A5',
+        tabBarInactiveTintColor: '#8795A4',
+        tabBarLabelStyle: styles.tabLabel,
+        tabBarStyle: styles.tabBar,
         headerShown: false,
       })}
     >
@@ -72,10 +74,23 @@ const AdminLayout = () => {
   );
 };
 
-const PlaceholderScreen = () => (
-  <View className="flex-1 justify-center flex items-center bg-gray-50">
-    <Text className="text-lg text-gray-600">Coming Soon</Text>
-  </View>
-);
+const styles = StyleSheet.create({
+  tabBar: {
+    backgroundColor: '#FFFFFF',
+    borderTopColor: '#E7EDF3',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 6,
+    elevation: 12,
+    shadowColor: '#173A5A',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
+  tabLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+});
 
 export default AdminLayout;

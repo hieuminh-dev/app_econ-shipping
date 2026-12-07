@@ -1,24 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  RefreshControl,
   Alert,
-  Image
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { getShipperOrders } from "../../../services/shipper.service";
-import { getShipperInfo, ShipperInfo } from "../../../services/user.service";
-import ShipperOrderManagement from './ShipperOrderManagement';
-import { useNavigation } from '@react-navigation/native';
-import ShipperMenu from './ShipperMenu';
-import { logout } from '../../../services/auth.service';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
+import { getShipperOrders } from '../../../services/shipper.service';
+import { getShipperInfo, ShipperInfo } from '../../../services/user.service';
 import { reverseGeoCode } from '../../../services/geocoding.service';
-import MapView, { Marker } from 'react-native-maps';
-import avatar from '../../../assets/images/avatar.jpg'
+import ShipperOrderManagement from './ShipperOrderManagement';
+import ShipperMenu from './ShipperMenu';
+import avatar from '../../../assets/images/avatar.jpg';
+
 interface Order {
   orderId: number;
   orderName: string;
@@ -45,28 +47,30 @@ const ShipperDashboard = () => {
   const [menuVisible, setMenuVisible] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
   const [shipperInfo, setShipperInfo] = useState<ShipperInfo | null>(null);
-  const navigation = useNavigation();
 
   useEffect(() => {
     loadOrders();
     loadShipperInfo();
   }, []);
-  
+
   useEffect(() => {
     let isMounted = true;
 
     const loadCurrentLocation = async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') {
-          return;
-        }
+        if (status !== 'granted') return;
 
         const position = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
-        if (isMounted) {
-          await fetchLocationAddress(position.coords.latitude, position.coords.longitude);
+        const result = await reverseGeoCode({
+          lat: position.coords.latitude,
+          long: position.coords.longitude,
+        });
+
+        if (isMounted && result) {
+          setCurrentLocation(result.address);
         }
       } catch (error) {
         console.error('Error getting current location:', error);
@@ -78,25 +82,13 @@ const ShipperDashboard = () => {
       isMounted = false;
     };
   }, []);
-  
-  const fetchLocationAddress = async (lat: number, long: number) => {
-    try {
-      const result = await reverseGeoCode({ lat, long });
-      if (result) {
-        setCurrentLocation(result.address);
-        console.log('Current location:', result);
-      }
-    } catch (error) {
-      console.error('Error getting location address:', error);
-    }
-  };
-  
+
   const loadOrders = async () => {
     try {
-      const orders = await getShipperOrders();
-      setOrders(orders);
+      const result = await getShipperOrders();
+      setOrders(Array.isArray(result) ? result : []);
     } catch (error) {
-      console.error('❌ Error loading orders:', error);
+      console.error('Error loading shipper orders:', error);
       Alert.alert('Lỗi', 'Không thể tải danh sách đơn hàng');
     } finally {
       setLoading(false);
@@ -105,188 +97,404 @@ const ShipperDashboard = () => {
 
   const loadShipperInfo = async () => {
     try {
-      const info = await getShipperInfo();
-      setShipperInfo(info);
-      console.log('✅ Thông tin shipper:', info);
+      setShipperInfo(await getShipperInfo());
     } catch (error) {
-      console.error('❌ Lỗi khi lấy thông tin shipper:', error);
+      console.error('Error loading shipper information:', error);
     }
   };
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await loadOrders();
-    await loadShipperInfo();
+    await Promise.all([loadOrders(), loadShipperInfo()]);
     setRefreshing(false);
   };
 
-  const getOrderStats = () => {
-    // Nếu có thông tin từ API, sử dụng thông tin đó
-    if (shipperInfo) {
-      return {
-        totalOrders: shipperInfo.totalOrders,
-        delivering: shipperInfo.deliveringOrders,
-        completed: shipperInfo.completedOrders,
-        // Tính toán doanh thu từ danh sách đơn hàng nếu có
-        totalRevenue: Array.isArray(orders) ? orders.reduce((sum, order) => sum + order.price, 0) : 0
-      };
-    }
-    
-    // Nếu không có thông tin từ API, sử dụng dữ liệu từ danh sách đơn hàng
-    if (!orders || !Array.isArray(orders)) {
-      return {
-        totalOrders: 0,
-        delivering: 0,
-        completed: 0,
-        totalRevenue: 0
-      };
-    }
-    
-    const stats = {
-      totalOrders: orders.length,
-      delivering: orders.filter(order => order.status === 'Đang giao').length,
-      completed: orders.filter(order => order.status === 'Đã giao').length,
-      totalRevenue: orders.reduce((sum, order) => sum + order.price, 0)
-    };
-    return stats;
+  const stats = {
+    totalOrders: shipperInfo?.totalOrders ?? orders.length,
+    delivering:
+      shipperInfo?.deliveringOrders ??
+      orders.filter((order) => order.status === 'Đang giao').length,
+    completed:
+      shipperInfo?.completedOrders ??
+      orders.filter((order) => order.status === 'Đã giao').length,
+    totalRevenue: orders.reduce((sum, order) => sum + order.price, 0),
   };
-
-  const stats = getOrderStats();
-
-  const renderStatsCard = (icon: keyof typeof MaterialIcons.glyphMap, title: string, value: string | number, bgColor: string) => (
-    <View className={`${bgColor} p-5 rounded-2xl flex-1 mx-1.5 shadow-lg`}>
-      <View className="flex-row items-center justify-between mb-2">
-        <MaterialIcons name={icon} size={28} color="#fff" />
-        <Text className="text-white text-xl font-bold">{value}</Text>
-      </View>
-      <Text className="text-white text-base font-medium">{title}</Text>
-    </View>
-  );
-
-  const handleLogout = () => {
-    Alert.alert(
-      'Xác nhận đăng xuất',
-      'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản này?',
-      [
-        {
-          text: 'Hủy',
-          style: 'cancel'
-        },
-        {
-          text: 'Đăng xuất',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await logout();
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Login' as never }]
-              });
-            } catch (error) {
-              Alert.alert('Lỗi', 'Không thể đăng xuất. Vui lòng thử lại.');
-            }
-          }
-        }
-      ]
-    );
-  };
-
-  if (loading) {
-    return (
-      <View className="flex-1 justify-center items-center bg-gray-50">
-        <Text className="text-gray-600 text-lg">Đang tải...</Text>
-      </View>
-    );
-  }
 
   const statsCards = [
     {
-      icon: 'local-shipping' as keyof typeof MaterialIcons.glyphMap,
-      title: 'Đang giao',
+      icon: 'local-shipping' as const,
+      label: 'Đang giao',
       value: stats.delivering,
-      bgColor: 'bg-blue-500',
+      color: '#2563EB',
+      background: '#E8F0FF',
     },
     {
-      icon: 'check-circle' as keyof typeof MaterialIcons.glyphMap,
-      title: 'Đã hoàn thành',
+      icon: 'check-circle' as const,
+      label: 'Đã hoàn thành',
       value: stats.completed,
-      bgColor: 'bg-green-500'
+      color: '#0F9F75',
+      background: '#E5F7F1',
     },
     {
-      icon: 'assignment' as keyof typeof MaterialIcons.glyphMap,
-      title: 'Tổng đơn hàng',
+      icon: 'receipt-long' as const,
+      label: 'Tổng đơn hàng',
       value: stats.totalOrders,
-      bgColor: 'bg-purple-500'
+      color: '#7753D8',
+      background: '#F0ECFF',
     },
     {
-      icon: 'attach-money' as keyof typeof MaterialIcons.glyphMap,
-      title: 'Doanh thu',
-      value: `${stats.totalRevenue.toLocaleString()}đ`,
-      bgColor: 'bg-orange-500'
-    }
+      icon: 'account-balance-wallet' as const,
+      label: 'Doanh thu',
+      value: `${stats.totalRevenue.toLocaleString('vi-VN')}đ`,
+      color: '#E27828',
+      background: '#FFF1E5',
+    },
   ];
 
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <StatusBar style="dark" />
+        <View style={styles.loading}>
+          <MaterialIcons name="local-shipping" size={34} color="#2563EB" />
+          <Text style={styles.loadingText}>Đang tải bảng điều khiển...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <View className="flex-1 bg-gray-50 mt-10">
-      <View className="bg-white px-5 py-4 flex-row items-center justify-between border-b border-gray-200 shadow-sm">
-        <View className="flex-row items-center">
-          <View className="h-12 w-12 bg-blue-100 rounded-full items-center justify-center shadow-sm">
-            <Image source={avatar} className="w-[60px] h-[60px] rounded-full" />
-          </View>
-          <View className="ml-4">
-            <Text className="text-xl font-bold text-gray-900">{shipperInfo?.username || ''}</Text>
-            <View className="flex-row items-center mt-1">
-              <MaterialIcons name="local-shipping" size={18} color="#4B5563" />
-              <Text className="text-gray-600 ml-2 text-base">Shipper</Text>
-            </View>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar style="dark" />
+      <View style={styles.header}>
+        <View style={styles.profile}>
+          <Image source={avatar} style={styles.avatar} />
+          <View style={styles.profileText}>
+            <Text style={styles.greeting}>Xin chào,</Text>
+            <Text style={styles.name} numberOfLines={1}>
+              {shipperInfo?.username || 'Shipper'}
+            </Text>
           </View>
         </View>
-        <TouchableOpacity 
-          className="flex-row items-center bg-gray-100 p-2 rounded-full"
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Mở menu tài khoản"
+          style={styles.menuButton}
           onPress={() => setMenuVisible(true)}
         >
-          <MaterialIcons name="menu" size={24} color="#374151" />
+          <MaterialIcons name="menu" size={24} color="#183B5B" />
         </TouchableOpacity>
       </View>
+
       <ScrollView
-        className="flex-1 bg-gray-50"
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#1769AA" />
         }
+        showsVerticalScrollIndicator={false}
       >
-        <View className="px-5 pt-4">
-          <Text className="text-2xl font-bold text-gray-900 mb-5">Tổng quan</Text>
+        <LinearGradient
+          colors={['#12395D', '#1768A5']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroTop}>
+            <View>
+              <Text style={styles.heroEyebrow}>BẢNG ĐIỀU KHIỂN</Text>
+              <Text style={styles.heroTitle}>Sẵn sàng giao hàng</Text>
+            </View>
+            <View style={styles.statusBadge}>
+              <View style={styles.statusDot} />
+              <Text style={styles.statusText}>Đang hoạt động</Text>
+            </View>
+          </View>
+          <View style={styles.locationRow}>
+            <MaterialIcons name="place" size={19} color="#C9E6FF" />
+            <Text style={styles.locationText} numberOfLines={2}>
+              {currentLocation || 'Chưa có thông tin vị trí hiện tại'}
+            </Text>
+          </View>
+          <View style={styles.earningsDivider} />
+          <View style={styles.earningsRow}>
+            <View>
+              <Text style={styles.earningsLabel}>Doanh thu từ đơn hàng</Text>
+              <Text style={styles.earningsValue}>
+                {stats.totalRevenue.toLocaleString('vi-VN')}đ
+              </Text>
+            </View>
+            <View style={styles.heroIcon}>
+              <MaterialIcons name="trending-up" size={23} color="#FFFFFF" />
+            </View>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.sectionHeading}>
           <View>
-          
+            <Text style={styles.sectionTitle}>Hiệu suất của bạn</Text>
+            <Text style={styles.sectionSubtitle}>Tình hình đơn hàng hiện tại</Text>
           </View>
-          <View className="flex-row mb-3 flex-wrap">
-            {statsCards.slice(0, 2).map((card, index) => (
-              <View key={index} className="w-1/2 mb-3">
-                {renderStatsCard(card.icon, card.title, card.value, card.bgColor)}
+          <MaterialIcons name="insights" size={22} color="#6B7F93" />
+        </View>
+
+        <View style={styles.statsGrid}>
+          {statsCards.map((card) => (
+            <View key={card.label} style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: card.background }]}>
+                <MaterialIcons name={card.icon} size={21} color={card.color} />
               </View>
-            ))}
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                {card.value}
+              </Text>
+              <Text style={styles.statLabel}>{card.label}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.ordersHeading}>
+          <View>
+            <Text style={styles.sectionTitle}>Đơn hàng của tôi</Text>
+            <Text style={styles.sectionSubtitle}>Cập nhật trạng thái và xem chi tiết</Text>
           </View>
-          <View className="flex-row mb-6 flex-wrap">
-            {statsCards.slice(2, 4).map((card, index) => (
-              <View key={index} className="w-1/2 mb-3">
-                {renderStatsCard(card.icon, card.title, card.value, card.bgColor)}
-              </View>
-            ))}
+          <View style={styles.orderCount}>
+            <Text style={styles.orderCountText}>{orders.length}</Text>
           </View>
         </View>
-        <ShipperOrderManagement />
+        <ShipperOrderManagement embedded />
       </ScrollView>
 
-      {/* Account Menu */}
-      <ShipperMenu 
-        visible={menuVisible}
-        onClose={() => setMenuVisible(false)}
-      />
-    </View>
+      <ShipperMenu visible={menuVisible} onClose={() => setMenuVisible(false)} />
+    </SafeAreaView>
   );
 };
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F4F7FB',
+  },
+  header: {
+    minHeight: 76,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E8EDF3',
+  },
+  profile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#E7EFF8',
+  },
+  profileText: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  greeting: {
+    color: '#718096',
+    fontSize: 13,
+    marginBottom: 2,
+  },
+  name: {
+    color: '#183B5B',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  menuButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 12,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 30,
+  },
+  hero: {
+    borderRadius: 24,
+    padding: 20,
+    marginBottom: 25,
+    shadowColor: '#12395D',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 5,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  heroEyebrow: {
+    color: '#B8DAF5',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginBottom: 7,
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 21,
+    fontWeight: '700',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 20,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    marginLeft: 8,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#6EE7B7',
+    marginRight: 6,
+  },
+  statusText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  locationText: {
+    color: '#E1F0FC',
+    fontSize: 13,
+    lineHeight: 19,
+    marginLeft: 7,
+    flex: 1,
+  },
+  earningsDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.24)',
+    marginVertical: 17,
+  },
+  earningsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  earningsLabel: {
+    color: '#C9E3F8',
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  earningsValue: {
+    color: '#FFFFFF',
+    fontSize: 23,
+    fontWeight: '800',
+  },
+  heroIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 13,
+  },
+  sectionTitle: {
+    color: '#1C344B',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  sectionSubtitle: {
+    color: '#8291A1',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: 25,
+  },
+  statCard: {
+    width: '48.5%',
+    minHeight: 135,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#EDF1F5',
+  },
+  statIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  statValue: {
+    color: '#1D344A',
+    fontSize: 21,
+    fontWeight: '800',
+  },
+  statLabel: {
+    color: '#8291A1',
+    fontSize: 12,
+    marginTop: 3,
+  },
+  ordersHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  orderCount: {
+    minWidth: 34,
+    height: 34,
+    paddingHorizontal: 9,
+    borderRadius: 17,
+    backgroundColor: '#E7F0FB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderCountText: {
+    color: '#1768A5',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    color: '#718096',
+    fontSize: 14,
+    marginTop: 12,
+  },
+});
 
 export default ShipperDashboard;

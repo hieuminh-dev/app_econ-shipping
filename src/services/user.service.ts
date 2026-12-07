@@ -1,6 +1,6 @@
 import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL } from '../config/api.config';
+import { getAuthToken } from '../config/auth.config';
 
 const API_URL = API_BASE_URL;
 
@@ -23,7 +23,7 @@ export interface ShipperInfo {
 // Lấy thông tin Customer
 export const getCustomerInfo = async (): Promise<CustomerInfo> => {
   try {
-    const token = await AsyncStorage.getItem('@auth_token');
+    const token = await getAuthToken();
     if (!token) {
       throw new Error('Vui lòng đăng nhập để xem thông tin');
     }
@@ -41,7 +41,10 @@ export const getCustomerInfo = async (): Promise<CustomerInfo> => {
 
     return response.data;
   } catch (error: any) {
-    console.error('❌ Error fetching customer info:', error);
+    console.error(
+      '❌ Error fetching customer info:',
+      error instanceof Error ? error.message : 'Unknown error'
+    );
     throw new Error(error.response?.data?.error || error.message || 'Không thể lấy thông tin khách hàng');
   }
 };
@@ -49,7 +52,7 @@ export const getCustomerInfo = async (): Promise<CustomerInfo> => {
 // Lấy thông tin Shipper
 export const getShipperInfo = async (): Promise<ShipperInfo> => {
   try {
-    const token = await AsyncStorage.getItem('@auth_token');
+    const token = await getAuthToken();
     if (!token) {
       throw new Error('Vui lòng đăng nhập để xem thông tin');
     }
@@ -67,7 +70,10 @@ export const getShipperInfo = async (): Promise<ShipperInfo> => {
 
     return response.data;
   } catch (error: any) {
-    console.error('❌ Error fetching shipper info:', error);
+    console.error(
+      '❌ Error fetching shipper info:',
+      error instanceof Error ? error.message : 'Unknown error'
+    );
     throw new Error(error.response?.data?.error || error.message || 'Không thể lấy thông tin shipper');
   }
 }; 

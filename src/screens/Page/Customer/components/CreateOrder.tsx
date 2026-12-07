@@ -32,8 +32,6 @@ const CreateOrder = () => {
   const [recipientAddress, setRecipientAddress] = useState('')
   const [price, setPrice] = useState('')
   const [packagePhotos, setPackagePhotos] = useState<string[]>([])
-  const [username, setUsername] = useState('')
-
   // Validation state
   const [errors, setErrors] = useState({
     orderName: '',
@@ -137,7 +135,6 @@ const CreateOrder = () => {
                 const orderData = {
                   orderName,
                   description,
-                  username,
                   sender: {
                     name: senderName,
                     phone: senderPhone,
@@ -181,7 +178,7 @@ const CreateOrder = () => {
 
   return (
     <View className="flex-1 bg-gray-100 pt-10">
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <StatusBar barStyle="dark-content" />
       
       {/* Header */}
       <View className="bg-white px-4 py-4 flex-row items-center shadow-sm">
@@ -365,7 +362,7 @@ const CreateOrder = () => {
                             try {
                               // Mở camera
                               const result = await ImagePicker.launchCameraAsync({
-                                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                                mediaTypes: ['images'],
                                 allowsEditing: true,
                                 aspect: [4, 3],
                                 quality: 0.8,
@@ -386,7 +383,7 @@ const CreateOrder = () => {
                             try {
                               // Mở thư viện ảnh
                               const result = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                                mediaTypes: ['images'],
                                 allowsEditing: true,
                                 aspect: [4, 3],
                                 quality: 0.8,

@@ -7,7 +7,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   Platform
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -18,25 +17,11 @@ import MapView, { Marker, Polyline, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from 're
 import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { styled } from 'nativewind';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface Location {
   lat: number;
   long: number;
-}
-
-interface LocationResult {
-  address: string;
-  city: string;
-  country: string;
-  items: Array<{
-    position: {
-      lat: number;
-      lng: number;
-    };
-    title: string;
-    // Các thuộc tính khác
-  }>;
-  postalCode: string;
 }
 
 interface RouteData {
@@ -67,10 +52,23 @@ const LocationSearch = () => {
   const [distance, setDistance] = useState<number | null>(null);
   const [routeData, setRouteData] = useState<RouteData | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
-  const [currentLocation, setCurrentLocation] = useState<string | null>(null);
+  const [locationSyncError, setLocationSyncError] = useState<string | null>(null);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const navigation = useNavigation();
   const watchIdRef = useRef<Location.LocationSubscription | null>(null);
   const mapRef = useRef<MapView | null>(null);
+  const destinationRef = useRef<Location | null>(null);
+  const showRouteRef = useRef(false);
+  const lastRoutedFromRef = useRef<Location | null>(null);
+  const routeRequestInProgressRef = useRef(false);
+
+  useEffect(() => {
+    destinationRef.current = location;
+  }, [location]);
+
+  useEffect(() => {
+    showRouteRef.current = showRoute;
+  }, [showRoute]);
 
   useEffect(() => {
     let isMounted = true;
@@ -126,49 +124,47 @@ const LocationSearch = () => {
   };
 
   const fetchLocationAddress = async (lat: number, long: number) => {
+    const newLocation = { lat, long };
+    setShipperLocation(newLocation);
+
+    mapRef.current?.animateToRegion({
+      latitude: lat,
+      longitude: long,
+      latitudeDelta: 0.005,
+      longitudeDelta: 0.005
+    }, 1000);
+
+    updateShipperLocation(lat, long).then(() => {
+      setLocationSyncError(null);
+    }).catch((error) => {
+      console.error('Error sending initial shipper location:', error);
+      setLocationSyncError(
+        error instanceof Error ? error.message : 'Không thể đồng bộ vị trí lên máy chủ'
+      );
+    });
+
     try {
-      const result = await reverseGeoCode({ lat, long });
-      if (result) {
-        setCurrentLocation(result.address);
-        setCurrentAddress(result.address);
-        // Lưu vị trí hiện tại của shipper
-        const newLocation = { lat, long };
-        setShipperLocation(newLocation);
-        
-        // Cập nhật vị trí lên server
-        await updateShipperLocation(lat, long);
-        
-        // Cập nhật vị trí trên bản đồ
-        if (mapRef.current) {
-          mapRef.current.animateToRegion({
-            latitude: lat,
-            longitude: long,
-            latitudeDelta: 0.005,
-            longitudeDelta: 0.005
-          }, 1000);
-        }
-        
-        console.log('Current location:', result);
-      }
+      const result = await reverseGeoCode(newLocation);
+      setCurrentAddress(result.address);
     } catch (error) {
-      console.error('Error getting location address:', error);
+      console.error('Error resolving current location address:', error);
+      setCurrentAddress('Không thể xác định địa chỉ hiện tại');
     }
   };
-  const startLocationTracking = async () => {
+  const startLocationTracking = async (): Promise<boolean> => {
     if (watchIdRef.current) {
       stopLocationTracking();
-      return;
+      return false;
     }
 
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Quyền vị trí', 'Vui lòng cấp quyền vị trí để bắt đầu theo dõi.');
-        return;
+        return false;
       }
 
       setIsTracking(true);
-      Alert.alert('Thông báo', 'Đang bắt đầu theo dõi vị trí của bạn...');
 
       watchIdRef.current = await Location.watchPositionAsync(
         {
@@ -188,25 +184,33 @@ const LocationSearch = () => {
           setShipperLocation(newLocation);
           setAccuracy(posAccuracy);
           
-          // Cập nhật vị trí shipper lên server
-          updateShipperLocation(latitude, longitude).catch(err => {
+          updateShipperLocation(latitude, longitude).then(() => {
+            setLocationSyncError(null);
+          }).catch(err => {
             console.error('Lỗi khi cập nhật vị trí lên server:', err);
+            setLocationSyncError(
+              err instanceof Error ? err.message : 'Không thể đồng bộ vị trí lên máy chủ'
+            );
           });
           
-          // Cập nhật khoảng cách nếu đang hiển thị tuyến đường
-          if (showRoute && location) {
+          const destination = destinationRef.current;
+          if (destination) {
             try {
               const dist = calculateDistance(
                 latitude, longitude, 
-                location.lat, location.long
+                destination.lat, destination.long
               );
               setDistance(dist);
-              
-              // Nếu khoảng cách thay đổi đáng kể (>100m), cập nhật tuyến đường
-              if (Math.abs(dist - (distance || 0)) > 0.1) {
-                fetchDirections(newLocation, location).catch(err => {
-                  console.error('Lỗi khi cập nhật tuyến đường:', err);
-                });
+
+              const lastRoutedFrom = lastRoutedFromRef.current;
+              const movedFromLastRoute = !lastRoutedFrom || calculateDistance(
+                lastRoutedFrom.lat,
+                lastRoutedFrom.long,
+                latitude,
+                longitude
+              ) > 0.1;
+              if (showRouteRef.current && movedFromLastRoute && !routeRequestInProgressRef.current) {
+                void fetchDirections(newLocation, destination, false);
               }
             } catch (err) {
               console.error('Lỗi khi tính khoảng cách:', err);
@@ -227,11 +231,13 @@ const LocationSearch = () => {
           }
         }
       );
+      return true;
     } catch (error) {
       console.error('Lỗi khi khởi tạo theo dõi vị trí:', error);
       Alert.alert('Lỗi', 'Không thể bắt đầu theo dõi vị trí. Vui lòng thử lại sau.');
       setIsTracking(false);
       watchIdRef.current = null;
+      return false;
     }
   };
 
@@ -254,9 +260,14 @@ const LocationSearch = () => {
     try {
       const coordinates = await forwardGeoCode(address);
       if (coordinates) {
-        setLocation(coordinates);
+        const destination = { lat: coordinates.lat, long: coordinates.long };
+        destinationRef.current = destination;
+        lastRoutedFromRef.current = null;
+        setLocation(destination);
         setShowRoute(false); // Ẩn tuyến đường khi tìm địa điểm mới
+        showRouteRef.current = false;
         setRouteData(null);
+        setRouteError(null);
         
         // Tính khoảng cách nếu có vị trí shipper
         if (shipperLocation) {
@@ -265,6 +276,8 @@ const LocationSearch = () => {
             coordinates.lat, coordinates.long
           );
           setDistance(dist);
+        } else {
+          setDistance(null);
         }
         
         console.log('Tìm thấy tọa độ:', coordinates);
@@ -273,7 +286,10 @@ const LocationSearch = () => {
       }
     } catch (error) {
       console.error('Lỗi khi tìm kiếm tọa độ:', error);
-      Alert.alert('Lỗi', 'Không thể tìm kiếm địa chỉ. Vui lòng thử lại sau.');
+      Alert.alert(
+        'Lỗi',
+        error instanceof Error ? error.message : 'Không thể tìm kiếm địa chỉ. Vui lòng thử lại sau.'
+      );
     } finally {
       setLoading(false);
     }
@@ -320,87 +336,83 @@ const LocationSearch = () => {
   };
 
   // Lấy tuyến đường từ HERE Directions API
-  const fetchDirections = async (start: Location, end: Location) => {
+  const fetchDirections = async (
+    start: Location,
+    end: Location,
+    showError = true
+  ) => {
     if (!start || !end) {
-      console.error('Start or end location is missing');
+      if (showError) {
+        Alert.alert('Thông báo', 'Không thể tìm đường vì thiếu vị trí bắt đầu hoặc điểm đến.');
+      }
       return;
     }
-    
+
+    if (routeRequestInProgressRef.current) return;
+    routeRequestInProgressRef.current = true;
+    lastRoutedFromRef.current = start;
     setLoadingRoute(true);
+    setRouteError(null);
+
     try {
-      console.log('Fetching directions from:', start, 'to:', end);
       const result = await getDirections(start, end);
-      
-      if (result && result.polylinePoints && result.polylinePoints.length > 0) {
-        setRouteData({
-          distance: result.distance.text,
-          duration: result.duration.text,
-          coordinates: result.polylinePoints
-        });
-        console.log('Found route with', result.polylinePoints.length, 'points');
-        
-        // Điều chỉnh bản đồ để hiển thị toàn bộ tuyến đường
-        if (mapRef.current) {
-          try {
-            setTimeout(() => {
-              mapRef.current?.fitToCoordinates(
-                result.polylinePoints,
-                {
-                  edgePadding: { top: 100, right: 100, bottom: 300, left: 100 },
-                  animated: true
-                }
-              );
-            }, 500);
-          } catch (error) {
-            console.error('Lỗi khi điều chỉnh bản đồ:', error);
-          }
-        }
-      } else {
-        console.log('No route found or route has no points');
-        Alert.alert('Thông báo', 'Không thể tìm đường đi đến địa điểm này');
+
+      const currentDestination = destinationRef.current;
+      if (!showRouteRef.current || !currentDestination ||
+          currentDestination.lat !== end.lat || currentDestination.long !== end.long) {
+        return;
       }
+
+      setRouteData({
+        distance: result.distance.text,
+        duration: result.duration.text,
+        coordinates: result.polylinePoints
+      });
+      setRouteError(null);
+
+      setTimeout(() => {
+        mapRef.current?.fitToCoordinates(result.polylinePoints, {
+          edgePadding: { top: 100, right: 60, bottom: 300, left: 60 },
+          animated: true
+        });
+      }, 500);
     } catch (error) {
       console.error('Error when fetching directions:', error);
-      // Hiển thị thông báo lỗi nhưng không làm crash app
-      if (!loadingRoute) {
-        // Chỉ hiển thị alert nếu người dùng đang chủ động tìm đường
-        // Tránh thông báo liên tục khi đang theo dõi vị trí
-        Alert.alert('Lỗi', 'Không thể tìm đường đi. Vui lòng thử lại sau.');
+      const message = error instanceof Error
+        ? error.message
+        : 'Vui lòng kiểm tra kết nối và thử lại.';
+      setRouteError(message);
+      if (showError) {
+        Alert.alert('Không tìm được đường', message);
       }
     } finally {
+      routeRequestInProgressRef.current = false;
       setLoadingRoute(false);
     }
   };
 
-  // Tìm tuyến đường tối ưu
   const showOptimalRoute = async () => {
     if (!location || !shipperLocation) {
       Alert.alert('Thông báo', 'Không thể tìm đường đi vì thiếu thông tin vị trí');
       return;
     }
 
-    try {
-      if (!showRoute) {
-        // Bắt đầu tìm tuyến đường
-        setShowRoute(true);
-        setLoadingRoute(true);
-        
-        await fetchDirections(shipperLocation, location);
-      } else {
-        // Tắt hiển thị tuyến đường
-        setShowRoute(false);
-        setRouteData(null);
-      }
-    } catch (error) {
-      console.error('Lỗi khi tìm tuyến đường:', error);
-      Alert.alert('Lỗi', 'Không thể tìm tuyến đường. Vui lòng thử lại sau.');
-    } finally {
-      setLoadingRoute(false);
+    if (showRouteRef.current) {
+      showRouteRef.current = false;
+      setShowRoute(false);
+      setRouteData(null);
+      setRouteError(null);
+      lastRoutedFromRef.current = null;
+      return;
     }
+
+    showRouteRef.current = true;
+    setShowRoute(true);
+    await fetchDirections(shipperLocation, location);
   };
 
   return (
-    <StyledSafeAreaView className="flex-1 bg-gray-100 mt-7">
+    <StyledSafeAreaView className="flex-1 bg-gray-100">
       <StyledView className="flex-row items-center justify-between p-4 bg-blue-500">
         <StyledTouchableOpacity 
           className="p-1"
@@ -424,12 +436,17 @@ const LocationSearch = () => {
       </StyledView>
 
       {shipperLocation && (
-        <StyledView className="flex-row items-center bg-blue-50 p-3 border-b border-gray-200">
-          <MaterialIcons name="location-on" size={18} color="#3B82F6" />
-          <StyledText className="ml-2 text-sm text-gray-600 flex-1">
-            Vị trí của bạn: {currentAddress || 'Đang theo dõi'}
-            {accuracy !== null && isTracking && ` (±${Math.round(accuracy)}m)`}
-          </StyledText>
+        <StyledView className="bg-blue-50 p-3 border-b border-gray-200">
+          <StyledView className="flex-row items-center">
+            <MaterialIcons name="location-on" size={18} color="#3B82F6" />
+            <StyledText className="ml-2 text-sm text-gray-600 flex-1">
+              Vị trí của bạn: {currentAddress || 'Vị trí GPS đã xác định'}
+              {accuracy !== null && isTracking && ` (±${Math.round(accuracy)}m)`}
+            </StyledText>
+          </StyledView>
+          {locationSyncError && (
+            <StyledText className="mt-1 text-xs text-red-600">{locationSyncError}</StyledText>
+          )}
         </StyledView>
       )}
 
@@ -457,7 +474,7 @@ const LocationSearch = () => {
         <MapView
           ref={mapRef}
           provider={Platform.OS === 'ios' ? PROVIDER_DEFAULT : PROVIDER_GOOGLE}
-          style={{...StyleSheet.absoluteFillObject, borderRadius: 8}}
+          style={{...StyleSheet.absoluteFill, borderRadius: 8}}
           region={getMapRegion()}
           showsUserLocation={isTracking}
           showsMyLocationButton={false}
@@ -558,6 +575,9 @@ const LocationSearch = () => {
                     </StyledText>
                   </StyledView>
                 ) : null}
+                  {routeError && (
+                    <StyledText className="mt-1 text-xs text-red-600">{routeError}</StyledText>
+                  )}
               </StyledView>
             </StyledView>
             
@@ -592,9 +612,11 @@ const LocationSearch = () => {
               <StyledView className="mt-3">
                 <StyledTouchableOpacity 
                   className="flex-row items-center justify-center bg-green-500 p-3 rounded-lg"
-                  onPress={() => {
-                    if (!isTracking) startLocationTracking();
-                    Alert.alert('Thông báo', 'Bắt đầu hành trình! Vị trí của bạn sẽ được theo dõi tự động');
+                  onPress={async () => {
+                    const started = isTracking || await startLocationTracking();
+                    if (started) {
+                      Alert.alert('Thông báo', 'Bắt đầu hành trình! Vị trí của bạn sẽ được theo dõi tự động');
+                    }
                   }}
                 >
                   <MaterialIcons name="play-arrow" size={24} color="#fff" />

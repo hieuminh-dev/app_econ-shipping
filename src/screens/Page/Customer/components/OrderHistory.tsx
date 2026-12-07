@@ -17,12 +17,12 @@ import OrderItem from './OrderItem';
 import { getCustomerOrders } from '../../../../services/customer.service';
 
 type RootStackParamList = {
-  OrderDetailScreen: { orderId: number };
+  OrderDetailScreen: { orderId: number | string };
   CreateOrder: undefined;
 };
 
 interface Order {
-  orderId: number;
+  orderId: number | string;
   orderName: string;
   username: string;
   price: number;
@@ -81,14 +81,26 @@ const OrderHistory = () => {
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
       case 'pending':
+      case 'chờ xác nhận':
         return '#f39c12'; // Màu cam
       case 'processing':
+      case 'đã xác nhận':
         return '#3498db'; // Màu xanh dương
       case 'shipped':
+      case 'shipping':
+      case 'delivering':
+      case 'đang giao':
+      case 'đang vận chuyển':
         return '#2ecc71'; // Màu xanh lá
       case 'delivered':
+      case 'completed':
+      case 'hoàn thành':
+      case 'đã giao':
         return '#27ae60'; // Màu xanh lá đậm
       case 'cancelled':
+      case 'canceled':
+      case 'đã hủy':
+      case 'đã huỷ':
         return '#e74c3c'; // Màu đỏ
       default:
         return '#95a5a6'; // Màu xám
@@ -98,14 +110,26 @@ const OrderHistory = () => {
   const getStatusText = (status: string) => {
     switch (status.toLowerCase()) {
       case 'pending':
+      case 'chờ xác nhận':
         return 'Chờ xử lý';
       case 'processing':
+      case 'đã xác nhận':
         return 'Đang xử lý';
       case 'shipped':
+      case 'shipping':
+      case 'delivering':
+      case 'đang giao':
+      case 'đang vận chuyển':
         return 'Đang giao';
       case 'delivered':
+      case 'completed':
+      case 'hoàn thành':
+      case 'đã giao':
         return 'Đã giao';
       case 'cancelled':
+      case 'canceled':
+      case 'đã hủy':
+      case 'đã huỷ':
         return 'Đã hủy';
       default:
         return status;
@@ -115,14 +139,26 @@ const OrderHistory = () => {
   const getStatusIcon = (status: string) => {
     switch (status.toLowerCase()) {
       case 'pending':
+      case 'chờ xác nhận':
         return <MaterialIcons name="pending-actions" size={18} color="#f39c12" />;
       case 'processing':
+      case 'đã xác nhận':
         return <MaterialIcons name="sync" size={18} color="#3498db" />;
       case 'shipped':
+      case 'shipping':
+      case 'delivering':
+      case 'đang giao':
+      case 'đang vận chuyển':
         return <FontAwesome5 name="shipping-fast" size={16} color="#2ecc71" />;
       case 'delivered':
+      case 'completed':
+      case 'hoàn thành':
+      case 'đã giao':
         return <MaterialIcons name="check-circle" size={18} color="#27ae60" />;
       case 'cancelled':
+      case 'canceled':
+      case 'đã hủy':
+      case 'đã huỷ':
         return <MaterialIcons name="cancel" size={18} color="#e74c3c" />;
       default:
         return <MaterialIcons name="help" size={18} color="#95a5a6" />;

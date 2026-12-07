@@ -58,7 +58,7 @@ export const login = async (username: string, password: string) => {
 
     console.log('✅ Login Success:', {
       status: response.status,
-      data: response.data,
+      role: response.data.user?.role,
     });
 
     if (response.data.error) {

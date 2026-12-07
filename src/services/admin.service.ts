@@ -6,7 +6,7 @@ const API_URL = `${API_BASE_URL}/admin`;
 
 // Interface cho order
 export interface Order {
-  orderId: number;
+  orderId: number | string;
   orderName: string;
   username: string;
   price: number;
@@ -57,8 +57,7 @@ export const getAllUsers = async () => {
     
     console.log('✅ Get All Users Success:', {
       status: response.status,
-      count: response.data.users?.length || 0,
-      users: response.data.users
+      count: response.data.users?.length || 0
     });
     
     const users = (response.data.users || []).map((user: User) => ({
@@ -154,7 +153,7 @@ export const getAdminOrders = async () => {
   }
 };
 
-export const updateOrderStatus = async (orderId: number, status: string) => {
+export const updateOrderStatus = async (orderId: number | string, status: string) => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {
@@ -182,7 +181,7 @@ export const updateOrderStatus = async (orderId: number, status: string) => {
   }
 };
 
-export const assignShipper = async (orderId: number, shipperId: number) => {
+export const assignShipper = async (orderId: number | string, shipperId: number) => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {
@@ -210,15 +209,15 @@ export const assignShipper = async (orderId: number, shipperId: number) => {
   }
 };
 
-export const approveOrder = async (orderId: number) => {
+export const approveOrder = async (orderId: number | string) => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {
       throw new Error('You are not logged in');
     }
 
-    const response = await axios.post(`${API_URL}/order/approve`, {
-      orderId
+    const response = await axios.put(`${API_URL}/order/${orderId}/status`, {
+      status: 'Đã xác nhận'
     }, {
       headers: {
         Authorization: `Bearer ${token}`
@@ -237,7 +236,7 @@ export const approveOrder = async (orderId: number) => {
   }
 };
 
-export const cancelOrder = async (orderId: number) => {
+export const cancelOrder = async (orderId: number | string) => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {

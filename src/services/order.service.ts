@@ -1,25 +1,14 @@
 import axios from 'axios';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { getAuthToken } from '../config/auth.config';
-import { jwtDecode } from 'jwt-decode';
 import { API_BASE_URL } from '../config/api.config';
 
 const API_URL = API_BASE_URL;
 
-interface DecodedToken {
-  userId: number;
-  email: string;
-  role: string;
-  userName: string;
-  iat: number;
-  exp: number;
-}
-
 interface OrderData {
   orderName: string;
   description?: string;
-  username: string;
   sender: {
     name: string;
     phone: string;
@@ -45,7 +34,7 @@ interface OrderData {
 export const createOrder = async (orderData: OrderData) => {
   console.log('🚀 Calling Create Order API:', {
     url: `${API_URL}/orders`,
-    data: { ...orderData, packagePhotos: orderData.packagePhotos ? `${orderData.packagePhotos.length} photos` : 'No photos' }
+    photoCount: orderData.packagePhotos?.length || 0
   });
 
   try {
@@ -53,7 +42,6 @@ export const createOrder = async (orderData: OrderData) => {
     const requestData: {
       orderName: string;
       description?: string;
-      username: string;
       sender: {
         name: string;
         phone: string;
@@ -69,7 +57,6 @@ export const createOrder = async (orderData: OrderData) => {
     } = {
       orderName: orderData.orderName,
       description: orderData.description,
-      username: orderData.username,
       sender: {
         name: orderData.sender.name,
         phone: orderData.sender.phone,
@@ -93,25 +80,25 @@ export const createOrder = async (orderData: OrderData) => {
         const photoUri = orderData.packagePhotos[i];
         const fileInfo = await FileSystem.getInfoAsync(photoUri);
 
-        if (fileInfo.exists) {
-          // Nén ảnh với kích thước và chất lượng thấp hơn
-          const manipResult = await ImageManipulator.manipulateAsync(
-            photoUri,
-            [{ resize: { width: 600, height: 600 } }],
-            { compress: 0.3, format: ImageManipulator.SaveFormat.JPEG }
-          );
-
-          const base64 = await FileSystem.readAsStringAsync(manipResult.uri, {
-            encoding: FileSystem.EncodingType.Base64
-          });
-
-          // Kiểm tra kích thước base64 string
-          if (base64.length > MAX_BASE64_SIZE) {
-            console.warn(`Ảnh ${i + 1} có kích thước quá lớn (${Math.round(base64.length / 1024)}KB). Có thể gây lỗi khi gửi.`);
-          }
-
-          base64Photos.push(`data:image/jpeg;base64,${base64}`);
+        if (!fileInfo.exists) {
+          throw new Error(`Không tìm thấy ảnh đính kèm số ${i + 1}. Vui lòng chọn lại ảnh.`);
         }
+
+        const manipResult = await ImageManipulator.manipulateAsync(
+          photoUri,
+          [{ resize: { width: 600, height: 600 } }],
+          { compress: 0.3, format: ImageManipulator.SaveFormat.JPEG }
+        );
+
+        const base64 = await FileSystem.readAsStringAsync(manipResult.uri, {
+          encoding: FileSystem.EncodingType.Base64
+        });
+
+        if (base64.length > MAX_BASE64_SIZE) {
+          console.warn(`Ảnh ${i + 1} có kích thước lớn (${Math.round(base64.length / 1024)}KB).`);
+        }
+
+        base64Photos.push(`data:image/jpeg;base64,${base64}`);
       }
       requestData.packagePhotos = base64Photos;
     }
@@ -123,40 +110,34 @@ export const createOrder = async (orderData: OrderData) => {
       throw new Error('Vui lòng đăng nhập để thực hiện chức năng này');
     }
 
-    // Giải mã token để lấy thông tin user
-    let decodedToken: DecodedToken;
-    try {
-      decodedToken = jwtDecode<DecodedToken>(token);
-      requestData.username = decodedToken.userName;
-    } catch (tokenError) {
-      console.error('Lỗi khi xử lý token:', tokenError);
-      throw new Error('Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại');
-    }
-
     // Gửi request
     const response = await axios.post(`${API_URL}/orders`, requestData, {
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
-      },
-      validateStatus: function (status) {
-        return status >= 200 && status < 500; // Chấp nhận status từ 200-499
-      },
+      }
     });
 
     console.log('✅ Create Order Success:', {
       status: response.status,
-      data: response.data
+      orderId: response.data?.order?.orderId
     });
-
-    if (response.status >= 400) {
-      throw new Error(response.data.message || response.data.error || 'Lỗi khi tạo đơn hàng');
-    }
 
     return response.data;
   } catch (error: any) {
-    console.error('❌ Create Order Error:', error);
-    throw error;
+    const message = axios.isAxiosError<{ error?: string }>(error)
+      ? error.response?.data?.error ||
+        (error.response
+          ? `Máy chủ trả về lỗi ${error.response.status}. Vui lòng thử lại sau.`
+          : 'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng.')
+      : error instanceof Error
+        ? error.message
+        : 'Không thể tạo đơn hàng. Vui lòng thử lại sau.';
+    console.error(
+      '❌ Create Order Error:',
+      message
+    );
+    throw new Error(message);
   }
 };
 
@@ -169,7 +150,7 @@ export const createOrder = async (orderData: OrderData) => {
  * @param orderId ID của đơn hàng
  * @returns Chi tiết đơn hàng
  */
-export const getOrderDetail = async (orderId: number) => {
+export const getOrderDetail = async (orderId: number | string) => {
   try {
     const token = await getAuthToken();
     if (!token) {
@@ -177,7 +158,7 @@ export const getOrderDetail = async (orderId: number) => {
       throw new Error('Vui lòng đăng nhập để thực hiện chức năng này');
     }
 
-    const response = await axios.get(`${API_URL}/orders/${orderId}`, {
+    const response = await axios.get(`${API_URL}/customer/orders/${encodeURIComponent(orderId)}`, {
       headers: {
         'Authorization': `Bearer ${token}`
       }
@@ -217,7 +198,7 @@ export const getOrders = async () => {
       throw new Error('Vui lòng đăng nhập để thực hiện chức năng này');
     }
 
-    const response = await axios.get(`${API_URL}/orders`, {
+    const response = await axios.get(`${API_URL}/customer/orders`, {
       headers: {
         'Authorization': `Bearer ${token}`
       }

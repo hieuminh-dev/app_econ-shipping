@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
 interface Order {
-  orderId: number;
+  orderId: number | string;
   orderName: string;
   username: string;
   price: number;
@@ -29,7 +29,7 @@ interface OrderItemProps {
   onPress: (order: Order) => void;
   getStatusColor: (status: string) => string;
   getStatusText: (status: string) => string;
-  getStatusIcon: (status: string) => JSX.Element;
+  getStatusIcon: (status: string) => React.ReactElement;
   formatDate: (dateString?: string) => string;
   formatPrice: (price: number) => string;
 }

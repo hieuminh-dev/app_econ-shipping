@@ -1,8 +1,12 @@
+import Constants from 'expo-constants';
+
 const configuredApiOrigin = process.env.EXPO_PUBLIC_API_URL?.trim();
+const extraApiOrigin = Constants.expoConfig?.extra?.apiUrl;
+const legacyApiOrigin = typeof extraApiOrigin === 'string' ? extraApiOrigin.trim() : undefined;
 
 export const API_ORIGIN = (
-  configuredApiOrigin || 'https://ghtk-backend.onrender.com'
-).replace(/\/+$/, '');
+  configuredApiOrigin || legacyApiOrigin || 'https://ghtk-backend.onrender.com'
+).replace(/\/+$/, '').replace(/\/api$/i, '');
 
 export const API_BASE_URL = `${API_ORIGIN}/api`;
 

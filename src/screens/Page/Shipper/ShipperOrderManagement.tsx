@@ -34,7 +34,11 @@ interface Order {
   description: string;
 }
 
-const ShipperOrderManagement = () => {
+interface ShipperOrderManagementProps {
+  embedded?: boolean;
+}
+
+const ShipperOrderManagement = ({ embedded = false }: ShipperOrderManagementProps) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,15 +55,7 @@ const ShipperOrderManagement = () => {
 
   const loadOrders = async () => {
     try {
-      const response = await getShipperOrders();
-      // Đảm bảo luôn truyền đúng mảng đơn hàng vào state
-      if (Array.isArray(response)) {
-        setOrders(response);
-      } else if (response && Array.isArray(response.orders)) {
-        setOrders(response.orders);
-      } else {
-        setOrders([]);
-      }
+      setOrders(await getShipperOrders());
     } catch (error) {
       console.error('❌ Error loading orders:', error);
       Alert.alert('Lỗi', 'Không thể tải danh sách đơn hàng');
@@ -167,21 +163,28 @@ const ShipperOrderManagement = () => {
   );
 
   return (
-    <View className="flex-1 bg-gray-50">
+    <View className={embedded ? '' : 'flex-1 bg-gray-50'}>
       {loading ? (
         <View className="flex-1 justify-center flex items-center">
           <Text className="text-gray-600 text-lg">Đang tải...</Text>
         </View>
       ) : orders.length === 0 ? (
-        <View className="flex-1 justify-center flex items-center">
-          <MaterialIcons name="inbox" size={48} color="#9CA3AF" />
-          <Text className="text-gray-600 text-lg mt-4">Chưa có đơn hàng nào</Text>
+        <View className="items-center justify-center bg-white rounded-2xl mx-3 my-2 px-5 py-8">
+          <MaterialIcons name="inbox" size={44} color="#94A3B8" />
+          <Text className="text-gray-700 text-base font-semibold mt-3">Chưa có đơn hàng nào</Text>
+          <Text className="text-gray-500 text-sm mt-1 text-center">
+            Kéo xuống để cập nhật danh sách đơn hàng.
+          </Text>
           <TouchableOpacity
-            className="mt-4 bg-blue-500 px-4 py-2 rounded-lg"
+            className="mt-4 bg-blue-600 px-4 py-2.5 rounded-xl"
             onPress={handleRefresh}
           >
-            <Text className="text-white font-medium">Làm mới</Text>
+            <Text className="text-white font-semibold">Làm mới</Text>
           </TouchableOpacity>
+        </View>
+      ) : embedded ? (
+        <View>
+          {orders.map(item => renderOrderItem(item))}
         </View>
       ) : (
         <ScrollView

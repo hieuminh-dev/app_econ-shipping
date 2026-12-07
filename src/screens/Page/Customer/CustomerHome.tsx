@@ -1,245 +1,611 @@
-import { View, Text, TouchableOpacity, ScrollView, Image, StatusBar, Dimensions } from 'react-native'
-import React, { useState, useEffect, useRef } from 'react'
-import { useNavigation } from '@react-navigation/native'
-import AccountMenu from './components/AccountMenu'
-import { getCustomerInfo, CustomerInfo } from '../../../services/user.service'
-
-// Import các hình ảnh cho slider
-import promoImage1 from '../../../assets/images/slide1.jpg'
-import promoImage2 from '../../../assets/images/slide2.jpg'
-import promoImage3 from '../../../assets/images/slide3.jpg'
-import AvtCus from '../../../assets/images/AvtCus.jpg'
-
-const { width } = Dimensions.get('window');
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import AccountMenu from './components/AccountMenu';
+import { getCustomerInfo, CustomerInfo } from '../../../services/user.service';
+import promoImage1 from '../../../assets/images/slide1.jpg';
+import promoImage2 from '../../../assets/images/slide2.jpg';
+import promoImage3 from '../../../assets/images/slide3.jpg';
+import AvtCus from '../../../assets/images/AvtCus.jpg';
 
 const CustomerHome = () => {
   const navigation = useNavigation<any>();
+  const { width } = useWindowDimensions();
   const [accountMenuVisible, setAccountMenuVisible] = useState(false);
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const sliderRef = useRef<ScrollView>(null);
-  
+  const sliderRef = useRef<ScrollViewInstance | null>(null);
+  const slideWidth = width - 36;
+  const slideGap = 12;
+
   const sliderImages = [
-    { id: 1, image: promoImage1, title: 'Giảm 50% phí vận chuyển' },
-    { id: 2, image: promoImage2, title: 'Đăng ký gói VIP' },
-    { id: 3, image: promoImage3, title: 'Sản phẩm mới ra mắt' },
+    { id: 1, image: promoImage1, title: 'Gửi hàng nhanh chóng', subtitle: 'Theo dõi đơn hàng trong từng chặng' },
+    { id: 2, image: promoImage2, title: 'Giao hàng an tâm', subtitle: 'Quản lý đơn hàng ngay trên ứng dụng' },
+    { id: 3, image: promoImage3, title: 'Kết nối mọi hành trình', subtitle: 'SFlash đồng hành cùng bạn' },
   ];
-  
-  useEffect(() => {
-    // Lấy thông tin khách hàng khi component mount
-    const fetchCustomerInfo = async () => {
-      try {
-        setLoading(true);
-        const info = await getCustomerInfo();
-        setCustomerInfo(info);
-        console.log('✅ Thông tin khách hàng:', info);
-      } catch (error) {
-        console.error('❌ Lỗi khi lấy thông tin khách hàng:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
 
-    fetchCustomerInfo();
-  }, []);
-
-  useEffect(() => {
-    // Tự động chuyển slide mỗi 3 giây
-    const intervalId = setInterval(() => {
-      if (currentIndex < sliderImages.length - 1) {
-        setCurrentIndex(currentIndex + 1);
-        sliderRef.current?.scrollTo({
-          x: width * (currentIndex + 1),
-          animated: true,
-        });
-      } else {
-        setCurrentIndex(0);
-        sliderRef.current?.scrollTo({
-          x: 0,
-          animated: true,
-        });
-      }
-    }, 3000);
-
-    return () => clearInterval(intervalId);
-  }, [currentIndex]);
-  
-  const handleScroll = (event: any) => {
-    const contentOffsetX = event.nativeEvent.contentOffset.x;
-    const newIndex = Math.round(contentOffsetX / width);
-    if (newIndex !== currentIndex) {
-      setCurrentIndex(newIndex);
-    }
-  };
-
-  const menuItems = [
+  const menuItems: {
+    id: number;
+    title: string;
+    description: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    screen: string;
+    tint: string;
+    background: string;
+  }[] = [
     {
       id: 1,
       title: 'Tạo đơn hàng',
-      description: 'Tạo đơn hàng mới để gửi đi',
-      icon: '📦',
-      screen: 'CreateOrder'
+      description: 'Gửi một kiện hàng mới',
+      icon: 'add-circle-outline',
+      screen: 'CreateOrder',
+      tint: '#2367C9',
+      background: '#EAF2FF',
     },
     {
       id: 2,
-      title: 'Tra cứu đơn hàng',
-      description: 'Xem trạng thái và lịch sử đơn hàng',
-      icon: '🔍',
-      screen: 'OrderHistory'
+      title: 'Đơn hàng',
+      description: 'Theo dõi hành trình gửi',
+      icon: 'cube-outline',
+      screen: 'OrderHistory',
+      tint: '#0A9B79',
+      background: '#E6F7F1',
     },
     {
       id: 3,
       title: 'Thống kê',
-      description: 'Xem báo cáo và thống kê đơn hàng',
-      icon: '📊',
-      screen: 'Statistics'
+      description: 'Xem tổng quan đơn hàng',
+      icon: 'stats-chart-outline',
+      screen: 'Statistics',
+      tint: '#7753D8',
+      background: '#F0ECFF',
     },
     {
       id: 4,
+      title: 'Trợ lý đơn hàng',
+      description: 'Hỏi về phí và trạng thái',
+      icon: 'chatbubble-ellipses-outline',
+      screen: 'OrderAssistant',
+      tint: '#D27A2D',
+      background: '#FFF2E5',
+    },
+    {
+      id: 5,
       title: 'Hỗ trợ',
-      description: 'Liên hệ với bộ phận hỗ trợ',
-      icon: '🛟',
-      screen: 'Support'
-    }
-  ]
+      description: 'Nhận trợ giúp khi cần',
+      icon: 'headset-outline',
+      screen: 'Support',
+      tint: '#D04F67',
+      background: '#FCEBF0',
+    },
+  ];
 
-  const handleMenuPress = (screen: string) => {
-    // Navigation will be implemented when these screens are created
-    console.log(`Navigating to ${screen}`)
-    // navigation.navigate(screen)
-    navigation.navigate(screen)
-  }
+  const fetchCustomerInfo = useCallback(async () => {
+    try {
+      setCustomerInfo(await getCustomerInfo());
+    } catch (error) {
+      console.error(
+        'Error fetching customer information:',
+        error instanceof Error ? error.message : 'Unknown error'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCustomerInfo();
+  }, [fetchCustomerInfo]);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      const nextIndex = (currentIndex + 1) % sliderImages.length;
+      sliderRef.current?.scrollTo({
+        x: nextIndex * (slideWidth + slideGap),
+        animated: true,
+      });
+      setCurrentIndex(nextIndex);
+    }, 4500);
+
+    return () => clearInterval(intervalId);
+  }, [currentIndex, slideWidth]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchCustomerInfo();
+  };
+
+  const handleSlideEnd = (event: { nativeEvent: { contentOffset: { x: number } } }) => {
+    const nextIndex = Math.round(event.nativeEvent.contentOffset.x / (slideWidth + slideGap));
+    setCurrentIndex(Math.max(0, Math.min(nextIndex, sliderImages.length - 1)));
+  };
+
+  const navigateTo = (screen: string) => navigation.navigate(screen);
 
   return (
-    <View className="flex-1 bg-gray-100 pt-10">
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-      
-      {/* Header */}
-      <View className="bg-white px-4 py-6 shadow-sm">
-        <View className="flex-row justify-between items-center">
-          <View>
-            <Text className="text-2xl font-bold text-gray-800">Xin chào, {customerInfo?.username || 'Khách hàng'}</Text>
-            <Text className="text-lg text-gray-600">Khách hàng</Text>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <StatusBar style="dark" />
+      <View style={styles.page}>
+        <View style={styles.header}>
+          <View style={styles.headerCopy}>
+            <Text style={styles.greeting}>Xin chào,</Text>
+            <Text style={styles.customerName} numberOfLines={1}>
+              {customerInfo?.username || 'Khách hàng'}
+            </Text>
+            <View style={styles.memberBadge}>
+              <Ionicons name="person-outline" size={13} color="#1768A5" />
+              <Text style={styles.memberLabel}>Khách hàng SFlash</Text>
+            </View>
           </View>
-          <TouchableOpacity 
-            className="w-10 h-10 bg-gray-200 rounded-full justify-center items-center"
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Mở tài khoản"
+            style={styles.avatarButton}
             onPress={() => setAccountMenuVisible(true)}
           >
-            <Image source={AvtCus} className="w-[60px] h-[60px] rounded-full" />
+            <Image source={AvtCus} style={styles.avatar} />
+            <View style={styles.avatarStatus} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#1768A5" />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.carouselHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Giao hàng thật dễ</Text>
+              <Text style={styles.sectionSubtitle}>Mọi hành trình trong tầm tay bạn</Text>
+            </View>
+            <Ionicons name="sparkles-outline" size={20} color="#D27A2D" />
+          </View>
+
+          <ScrollView
+            ref={sliderRef}
+            horizontal
+            snapToInterval={slideWidth + slideGap}
+            decelerationRate="fast"
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={handleSlideEnd}
+            contentContainerStyle={styles.sliderContent}
+          >
+            {sliderImages.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                activeOpacity={0.92}
+                onPress={() => navigateTo('CreateOrder')}
+                style={[styles.slide, { width: slideWidth, marginRight: slideGap }]}
+              >
+                <View style={styles.slideImage}>
+                  <Image
+                    source={item.image}
+                    resizeMode="cover"
+                    style={[StyleSheet.absoluteFill, styles.slideImageBorder]}
+                  />
+                  <LinearGradient
+                    colors={['rgba(10,32,55,0.04)', 'rgba(10,32,55,0.82)']}
+                    style={styles.slideGradient}
+                  >
+                    <View style={styles.slideTag}>
+                      <Text style={styles.slideTagText}>SFLASH DELIVERY</Text>
+                    </View>
+                    <Text style={styles.slideTitle}>{item.title}</Text>
+                    <Text style={styles.slideSubtitle}>{item.subtitle}</Text>
+                  </LinearGradient>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <View style={styles.indicators}>
+            {sliderImages.map((item, index) => (
+              <View
+                key={item.id}
+                style={[styles.indicator, index === currentIndex && styles.activeIndicator]}
+              />
+            ))}
+          </View>
+
+          <View style={styles.sectionHeading}>
+            <View>
+              <Text style={styles.sectionTitle}>Đơn hàng của bạn</Text>
+              <Text style={styles.sectionSubtitle}>Cập nhật mới nhất</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => navigateTo('OrderHistory')}
+              style={styles.viewAllButton}
+            >
+              <Text style={styles.viewAllText}>Xem tất cả</Text>
+              <Ionicons name="chevron-forward" size={15} color="#1768A5" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: '#EAF2FF' }]}>
+                <Ionicons name="time-outline" size={20} color="#2367C9" />
+              </View>
+              <View style={styles.statCopy}>
+                <Text style={styles.statValue}>{loading ? '—' : customerInfo?.pendingOrders ?? 0}</Text>
+                <Text style={styles.statLabel}>Đang xử lý</Text>
+              </View>
+            </View>
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, { backgroundColor: '#E6F7F1' }]}>
+                <Ionicons name="checkmark-circle-outline" size={20} color="#0A9B79" />
+              </View>
+              <View style={styles.statCopy}>
+                <Text style={styles.statValue}>{loading ? '—' : customerInfo?.completedOrders ?? 0}</Text>
+                <Text style={styles.statLabel}>Đã hoàn thành</Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.sectionHeading}>
+            <View>
+              <Text style={styles.sectionTitle}>Dịch vụ</Text>
+              <Text style={styles.sectionSubtitle}>Chọn việc bạn muốn thực hiện</Text>
+            </View>
+          </View>
+
+          <View style={styles.serviceGrid}>
+            {menuItems.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                accessibilityRole="button"
+                onPress={() => navigateTo(item.screen)}
+                activeOpacity={0.78}
+                style={styles.serviceCard}
+              >
+                <View style={[styles.serviceIcon, { backgroundColor: item.background }]}>
+                  <Ionicons name={item.icon} size={22} color={item.tint} />
+                </View>
+                <Text style={styles.serviceTitle} numberOfLines={1}>{item.title}</Text>
+                <Text style={styles.serviceDescription} numberOfLines={2}>{item.description}</Text>
+                <View style={styles.serviceArrow}>
+                  <Ionicons name="arrow-forward" size={14} color={item.tint} />
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </ScrollView>
+
+        <View style={styles.bottomBar}>
+          <TouchableOpacity style={styles.bottomItem} accessibilityRole="button">
+            <Ionicons name="home" size={21} color="#1768A5" />
+            <Text style={styles.bottomActiveLabel}>Trang chủ</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.bottomItem}
+            accessibilityRole="button"
+            onPress={() => navigateTo('OrderHistory')}
+          >
+            <Ionicons name="cube-outline" size={21} color="#8795A4" />
+            <Text style={styles.bottomLabel}>Đơn hàng</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.bottomItem}
+            accessibilityRole="button"
+            onPress={() => navigateTo('Statistics')}
+          >
+            <Ionicons name="stats-chart-outline" size={21} color="#8795A4" />
+            <Text style={styles.bottomLabel}>Thống kê</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.bottomItem}
+            accessibilityRole="button"
+            onPress={() => setAccountMenuVisible(true)}
+          >
+            <Ionicons name="person-circle-outline" size={21} color="#8795A4" />
+            <Text style={styles.bottomLabel}>Tài khoản</Text>
           </TouchableOpacity>
         </View>
       </View>
-
-      {/* Promotional Slider */}
-      <View className="px-4 pt-4">
-        <ScrollView
-          ref={sliderRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
-        >
-          {sliderImages.map((item) => (
-            <TouchableOpacity 
-              key={item.id} 
-              className="mr-2"
-              activeOpacity={0.9}
-              onPress={() => console.log(`Clicked promotion ${item.id}`)}
-            >
-              <View style={{ width: width - 40, height: 160 }} className="rounded-xl overflow-hidden">
-                <Image 
-                  source={item.image} 
-                  style={{ width: '100%', height: '100%' }}
-                  resizeMode="cover"
-                />
-              </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-        
-        {/* Indicators */}
-        <View className="flex-row justify-center mt-2 mb-3">
-          {sliderImages.map((_, index) => (
-            <View 
-              key={index} 
-              className={`h-2 w-2 rounded-full mx-1 ${
-                index === currentIndex ? 'bg-blue-500 w-4' : 'bg-gray-300'
-              }`} 
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* Quick Stats */}
-      <View className="flex-row justify-between px-4 py-2">
-        <View className="bg-white rounded-xl p-4 flex-1 mr-2 shadow-sm">
-          <Text className="text-gray-500">Đơn hàng đang gửi</Text>
-          <Text className="text-xl font-bold text-blue-500">
-            {loading ? '...' : customerInfo?.pendingOrders || 0}
-          </Text>
-        </View>
-        <View className="bg-white rounded-xl p-4 flex-1 ml-2 shadow-sm">
-          <Text className="text-gray-500">Đơn hoàn thành</Text>
-          <Text className="text-xl font-bold text-green-500">
-            {loading ? '...' : customerInfo?.completedOrders || 0}
-          </Text>
-        </View>
-      </View>
-
-      {/* Menu Items */}
-      <ScrollView className="flex-1 px-4 pt-4" showsVerticalScrollIndicator={false}>
-        <Text className="text-lg font-bold text-gray-800 mb-4">Dịch vụ</Text>
-        <View className="flex-row flex-wrap justify-between">
-          {menuItems.map((item) => (
-            <TouchableOpacity 
-              key={item.id}
-              className="bg-white rounded-xl p-4 mb-4 shadow-sm"
-              style={{ width: '48%' }}
-              onPress={() => handleMenuPress(item.screen)}
-            >
-              <Text className="text-3xl mb-2">{item.icon}</Text>
-              <Text className="text-base font-bold text-gray-800">{item.title}</Text>
-              <Text className="text-xs text-gray-500 mt-1">{item.description}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </ScrollView>
-
-      {/* Bottom Navigation */}
-      <View className="bg-white flex-row justify-around items-center py-4 shadow-lg">
-        <TouchableOpacity className="items-center">
-          <Text className="text-2xl">🏠</Text>
-          <Text className="text-xs font-medium text-blue-500">Trang chủ</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          className="items-center"
-          onPress={() => navigation.navigate('OrderHistory')}
-        >
-          <Text className="text-2xl">📦</Text>
-          <Text className="text-xs text-gray-500">Đơn hàng</Text>
-        </TouchableOpacity>
-        <TouchableOpacity className="items-center" onPress={() => navigation.navigate('Statistics')}>
-          <Text className="text-2xl">📊</Text>
-          <Text className="text-xs text-gray-500">Thống kê</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          className="items-center"
-          onPress={() => setAccountMenuVisible(true)}
-        >
-          <Text className="text-2xl">👤</Text>
-          <Text className="text-xs text-gray-500">Tài khoản</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Account Menu Modal */}
-      <AccountMenu 
-        visible={accountMenuVisible} 
-        onClose={() => setAccountMenuVisible(false)} 
+      <AccountMenu
+        visible={accountMenuVisible}
+        onClose={() => setAccountMenuVisible(false)}
       />
-    </View>
-  )
-}
+    </SafeAreaView>
+  );
+};
 
-export default CustomerHome
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F4F7FB',
+  },
+  page: {
+    flex: 1,
+  },
+  header: {
+    minHeight: 86,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E7EDF3',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerCopy: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  greeting: {
+    color: '#8190A0',
+    fontSize: 13,
+  },
+  customerName: {
+    color: '#1C344B',
+    fontSize: 20,
+    fontWeight: '800',
+    marginTop: 1,
+  },
+  memberBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  memberLabel: {
+    color: '#71869A',
+    fontSize: 11,
+    marginLeft: 5,
+  },
+  avatarButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    padding: 3,
+    backgroundColor: '#EAF2FF',
+    position: 'relative',
+  },
+  avatar: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 15,
+  },
+  avatarStatus: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: '#1BB581',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingBottom: 22,
+  },
+  carouselHeader: {
+    paddingHorizontal: 19,
+    paddingTop: 20,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionHeading: {
+    paddingHorizontal: 19,
+    marginTop: 20,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionTitle: {
+    color: '#1C344B',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  sectionSubtitle: {
+    color: '#8795A4',
+    fontSize: 12,
+    marginTop: 3,
+  },
+  sliderContent: {
+    paddingHorizontal: 18,
+  },
+  slide: {
+    height: 174,
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: '#D9E5F0',
+  },
+  slideImage: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  slideImageBorder: {
+    borderRadius: 22,
+  },
+  slideGradient: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 17,
+    borderRadius: 22,
+  },
+  slideTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.19)',
+    borderRadius: 20,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    marginBottom: 9,
+  },
+  slideTagText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  slideTitle: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  slideSubtitle: {
+    color: '#E5F0F9',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  indicators: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  indicator: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#CFD8E2',
+    marginHorizontal: 3,
+  },
+  activeIndicator: {
+    width: 19,
+    backgroundColor: '#1768A5',
+  },
+  viewAllButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  viewAllText: {
+    color: '#1768A5',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  statsRow: {
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  statCard: {
+    width: '48.5%',
+    minHeight: 81,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDF1F5',
+    borderRadius: 17,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statIcon: {
+    width: 39,
+    height: 39,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statCopy: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  statValue: {
+    color: '#1D344A',
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  statLabel: {
+    color: '#8291A1',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  serviceGrid: {
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  serviceCard: {
+    width: '48.5%',
+    minHeight: 145,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDF1F5',
+    borderRadius: 18,
+    padding: 13,
+    marginBottom: 11,
+  },
+  serviceIcon: {
+    width: 39,
+    height: 39,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  serviceTitle: {
+    color: '#243B53',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  serviceDescription: {
+    color: '#8795A4',
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 4,
+    paddingRight: 12,
+  },
+  serviceArrow: {
+    position: 'absolute',
+    right: 12,
+    bottom: 13,
+  },
+  bottomBar: {
+    minHeight: 62,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#E7EDF3',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingTop: 6,
+  },
+  bottomItem: {
+    minWidth: 62,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomLabel: {
+    color: '#8795A4',
+    fontSize: 10,
+    marginTop: 3,
+  },
+  bottomActiveLabel: {
+    color: '#1768A5',
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 3,
+  },
+});
+
+export default CustomerHome;

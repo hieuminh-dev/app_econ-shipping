@@ -6,15 +6,18 @@ import {
   Modal,
   RefreshControl,
   Alert,
+  ActivityIndicator,
   Image,
   ScrollView
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { getBackendImageUrl } from '../../../config/api.config';
-import { getAdminOrders, updateOrderStatus, assignShipper, approveOrder, cancelOrder, getAllUsers } from '../../../services/admin.service';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { getAdminOrders, updateOrderStatus, assignShipper, cancelOrder, getAllUsers, User } from '../../../services/admin.service';
 
 interface Order {
-  orderId: number;
+  orderId: number | string;
   orderName: string;
   username: string;
   price: number;
@@ -39,7 +42,7 @@ const AdminOrders = () => {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [shipperModalVisible, setShipperModalVisible] = useState(false);
-  const [availableShippers, setAvailableShippers] = useState<any[]>([]);
+  const [availableShippers, setAvailableShippers] = useState<User[]>([]);
 
   const getFullPhotoUrl = (photoUrl: string) => {
     return getBackendImageUrl(photoUrl);
@@ -73,10 +76,10 @@ const AdminOrders = () => {
     setRefreshing(false);
   };
 
-  const handleUpdateOrderStatus = async (orderId: number, newStatus: string) => {
+  const handleUpdateOrderStatus = async (orderId: number | string, newStatus: string) => {
     try {
       await updateOrderStatus(orderId, newStatus);
-      setOrders(orders.map(order =>
+      setOrders(currentOrders => currentOrders.map(order =>
         order.orderId === orderId
           ? { ...order, status: newStatus }
           : order
@@ -88,7 +91,31 @@ const AdminOrders = () => {
     }
   };
 
-  const handleAssignShipper = async (orderId: number, shipperId: number) => {
+  const handleCancelOrder = (orderId: number | string) => {
+    Alert.alert('Hủy đơn hàng', 'Bạn có chắc chắn muốn hủy đơn hàng này?', [
+      { text: 'Giữ lại', style: 'cancel' },
+      {
+        text: 'Hủy đơn',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await cancelOrder(orderId);
+            setOrders(currentOrders =>
+              currentOrders.map(order =>
+                order.orderId === orderId ? { ...order, status: 'Đã huỷ' } : order
+              )
+            );
+            Alert.alert('Thành công', 'Đơn hàng đã được hủy');
+          } catch (error) {
+            console.error('Error canceling order:', error);
+            Alert.alert('Lỗi', 'Không thể hủy đơn hàng. Vui lòng thử lại.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleAssignShipper = async (orderId: number | string, shipperId: number) => {
     try {
       await assignShipper(orderId, shipperId);
       await loadOrders();
@@ -158,7 +185,7 @@ const AdminOrders = () => {
             onPress={async () => {
               try {
                 const users = await getAllUsers();
-                const shippers = users.filter((user:any) => user.role === 'shipper');
+                const shippers = users.filter((user: User) => user.role === 'shipper');
                 setAvailableShippers(shippers);
                 setSelectedOrder(item);
                 setShipperModalVisible(true);
@@ -176,24 +203,24 @@ const AdminOrders = () => {
         {(item.status === 'Chờ xác nhận' || item.status === 'Đã xác nhận' || item.status === 'Đang giao') && (
           <TouchableOpacity
             className="flex flex-row items-center bg-red-500 px-3 py-2 rounded-lg"
-            onPress={() => cancelOrder(item.orderId)}
+            onPress={() => handleCancelOrder(item.orderId)}
           >
             <MaterialIcons name="cancel" size={20} color="#fff" />
             <Text className="text-white font-semibold ml-1.5">Hủy đơn</Text>
           </TouchableOpacity>
         )}
 
-        {item.status === 'Đã huỷ' && (
-          <TouchableOpacity
-          >  
-          </TouchableOpacity>
-        )}
       </View>
     </View>
   );
 
   return (
-    <View className="flex-1 bg-gray-50">
+    <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
+      <StatusBar style="dark" />
+      <View className="bg-white px-5 py-4 border-b border-gray-100 border-solid">
+        <Text className="text-xl font-bold text-gray-900">Quản lý đơn hàng</Text>
+        <Text className="text-sm text-gray-500 mt-1">Duyệt, phân công và theo dõi đơn</Text>
+      </View>
       <ScrollView
         contentContainerStyle={{ paddingVertical: 8 }}
         refreshControl={
@@ -203,7 +230,20 @@ const AdminOrders = () => {
           />
         }
       >
-        {orders.map(item => renderOrderItem(item))}
+        {loading && !refreshing ? (
+          <View className="py-16 items-center">
+            <ActivityIndicator size="large" color="#1768A5" />
+            <Text className="text-gray-500 mt-3">Đang tải đơn hàng...</Text>
+          </View>
+        ) : orders.length === 0 ? (
+          <View className="py-16 items-center px-6">
+            <MaterialIcons name="inbox" size={48} color="#94A3B8" />
+            <Text className="text-gray-700 font-semibold mt-3">Chưa có đơn hàng</Text>
+            <Text className="text-gray-500 text-center mt-1">
+              Kéo xuống để cập nhật danh sách.
+            </Text>
+          </View>
+        ) : orders.map(item => renderOrderItem(item))}
       </ScrollView>
 
       <Modal
@@ -291,7 +331,7 @@ const AdminOrders = () => {
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 };
 

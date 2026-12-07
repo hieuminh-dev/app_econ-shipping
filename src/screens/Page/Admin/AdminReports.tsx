@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { Alert, View, Text, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BarChart } from 'react-native-chart-kit';
 import { Dimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { getAllUsers, getAdminOrders, User, Order } from '../../../services/admin.service';
 
 const screenWidth = Dimensions.get('window').width - 40;
@@ -78,12 +81,15 @@ const AdminReports = () => {
       };
       
       orders.forEach((order: Order) => {
-        const status = order.status?.toLowerCase() || 'pending';
-        if (status === 'pending') statusCount.pending++;
-        else if (status === 'processing') statusCount.processing++;
-        else if (status === 'shipping') statusCount.shipping++;
-        else if (status === 'delivered') statusCount.delivered++;
-        else if (status === 'cancelled') statusCount.cancelled++;
+        const status = order.status?.trim().toLowerCase() || 'pending';
+        if (['pending', 'chờ xác nhận'].includes(status)) statusCount.pending++;
+        else if (['processing', 'approved', 'đã xác nhận'].includes(status)) statusCount.processing++;
+        else if (['shipping', 'shipped', 'delivering', 'đang giao', 'đang vận chuyển'].includes(status)) {
+          statusCount.shipping++;
+        }         else if (['delivered', 'completed', 'đã giao', 'hoàn thành'].includes(status)) statusCount.delivered++;
+        else if (['cancelled', 'canceled', 'đã hủy', 'đã huỷ'].includes(status)) {
+          statusCount.cancelled++;
+        }
       });
       
       setOrderData({
@@ -93,6 +99,7 @@ const AdminReports = () => {
       
     } catch (error) {
       console.error('Error loading report data:', error);
+      Alert.alert('Lỗi', 'Không thể tải dữ liệu báo cáo. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
@@ -149,9 +156,16 @@ const AdminReports = () => {
   }
 
   return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#12395D' }} edges={['top']}>
+    <StatusBar style="light" />
     <ScrollView className="flex-1 bg-gray-50">
       {/* Header */}
-      <View className="bg-gradient-to-r from-indigo-700 to-indigo-500 pt-16 pb-8 px-5 rounded-b-3xl shadow-lg mb-5">
+      <LinearGradient
+        colors={['#12395D', '#1768A5']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ paddingTop: 20, paddingBottom: 28, paddingHorizontal: 20, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, marginBottom: 20 }}
+      >
         <View className="flex-row justify-between items-center">
           <View>
             <Text className="text-2xl font-bold text-white mb-2">Báo cáo thống kê</Text>
@@ -164,7 +178,7 @@ const AdminReports = () => {
             <Ionicons name="refresh" size={20} color="white" />
           </TouchableOpacity>
         </View>
-      </View>
+      </LinearGradient>
 
       {/* Content */}
       <View className="px-5">
@@ -299,6 +313,7 @@ const AdminReports = () => {
         <View className="h-20" />
       </View>
     </ScrollView>
+    </SafeAreaView>
   );
 };
 

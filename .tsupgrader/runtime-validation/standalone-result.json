@@ -1,0 +1,117 @@
+{
+  "planHash": "7b8e63e7a53b5b41cb7907e602212e9a12dda2ea6115500581d1dc85fafb43a4",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-06T18:42:19.5987403Z",
+  "retryCount": 2,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 42059,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "expo-go-platform-config",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E app_shop@1.0.0 test\r\n\u003E node --test .tsupgrader/runtime-validation/expogo-config.test.cjs\r\n\r\nTAP version 13\r\n# Subtest: Expo Go is configured for Android and iOS\r\nok 1 - Expo Go is configured for Android and iOS\r\n  ---\r\n  duration_ms: 1.284\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: Expo Go start commands are available\r\nok 2 - Expo Go start commands are available\r\n  ---\r\n  duration_ms: 0.1596\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: dynamic Expo config exposes the configured API origin\r\nok 3 - dynamic Expo config exposes the configured API origin\r\n  ---\r\n  duration_ms: 0.2509\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: location uses Expo Go compatible native modules\r\nok 4 - location uses Expo Go compatible native modules\r\n  ---\r\n  duration_ms: 0.1122\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: AsyncStorage matches the Expo Go native module version\r\nok 5 - AsyncStorage matches the Expo Go native module version\r\n  ---\r\n  duration_ms: 0.1127\r\n  type: \u0027test\u0027\r\n  ...\r\n1..5\r\n# tests 5\r\n# suites 0\r\n# pass 5\r\n# fail 0\r\n# cancelled 0\r\n# skipped 0\r\n# todo 0\r\n# duration_ms 418.9698\r\n",
+        "durationMs": 2706,
+        "testResults": {
+          "testFramework": "unknown",
+          "runnerDetectedFrom": "none",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "expo-android-bundle",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "env: load .env\r\nenv: export API_URL_API\r\nStarting Metro Bundler\r\n\r\nAndroid Bundled 21025ms index.ts (1545 modules)\r\n\r\n\u203A Assets (43):\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\AntDesign.ttf (130KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Entypo.ttf (66KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\EvilIcons.ttf (13KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Feather.ttf (56KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome.ttf (166KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome5_Brands.ttf (134KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome5_Regular.ttf (34KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome5_Solid.ttf (203KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome6_Brands.ttf (209KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome6_Regular.ttf (68KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome6_Solid.ttf (424KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Fontisto.ttf (314KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Foundation.ttf (57KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Ionicons.ttf (390KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\MaterialCommunityIcons.ttf (1.3MB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\MaterialIcons.ttf (357KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Octicons.ttf (69KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\SimpleLineIcons.ttf (54KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Zocial.ttf (26KB)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\back-icon-mask.png (653B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\back-icon.png (4 variations | 152B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\clear-icon.png (4 variations | 425B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\close-icon.png (4 variations | 235B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\search-icon.png (4 variations | 599B)\r\nsrc\\assets\\images\\avatar.jpg (76KB)\r\nsrc\\assets\\images\\AvtCus.jpg (16KB)\r\nsrc\\assets\\images\\imageGet.png (7.2KB)\r\nsrc\\assets\\images\\shape.png (8.4KB)\r\nsrc\\assets\\images\\slide1.jpg (164KB)\r\nsrc\\assets\\images\\slide2.jpg (173KB)\r\nsrc\\assets\\images\\slide3.jpg (142KB)\r\n\r\n\u203A android bundles (1):\r\n_expo/static/js/android/index-831e138d39341e215b5e3e12f4f8412a.hbc (3.4MB)\r\n\r\n\u203A Files (1):\r\nmetadata.json (2.9KB)\r\n\r\nExported: node_modules/.cache/expo-go-validation/android\r\n",
+        "durationMs": 26171
+      },
+      {
+        "name": "expo-ios-bundle",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "env: load .env\r\nenv: export API_URL_API\r\nStarting Metro Bundler\r\n\r\niOS Bundled 18940ms index.ts (1549 modules)\r\n\r\n\u203A Assets (42):\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\AntDesign.ttf (130KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Entypo.ttf (66KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\EvilIcons.ttf (13KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Feather.ttf (56KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome.ttf (166KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome5_Brands.ttf (134KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome5_Regular.ttf (34KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome5_Solid.ttf (203KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome6_Brands.ttf (209KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome6_Regular.ttf (68KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\FontAwesome6_Solid.ttf (424KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Fontisto.ttf (314KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Foundation.ttf (57KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Ionicons.ttf (390KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\MaterialCommunityIcons.ttf (1.3MB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\MaterialIcons.ttf (357KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Octicons.ttf (69KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\SimpleLineIcons.ttf (54KB)\r\nnode_modules\\@expo\\vector-icons\\build\\vendor\\react-native-vector-icons\\Fonts\\Zocial.ttf (26KB)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\back-icon-mask.png (653B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\back-icon.png (4 variations | 566B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\clear-icon.png (4 variations | 425B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\close-icon.png (4 variations | 235B)\r\nnode_modules\\@react-navigation\\elements\\lib\\module\\assets\\search-icon.png (3 variations | 582B)\r\nsrc\\assets\\images\\avatar.jpg (76KB)\r\nsrc\\assets\\images\\AvtCus.jpg (16KB)\r\nsrc\\assets\\images\\imageGet.png (7.2KB)\r\nsrc\\assets\\images\\shape.png (8.4KB)\r\nsrc\\assets\\images\\slide1.jpg (164KB)\r\nsrc\\assets\\images\\slide2.jpg (173KB)\r\nsrc\\assets\\images\\slide3.jpg (142KB)\r\n\r\n\u203A ios bundles (1):\r\n_expo/static/js/ios/index-492d35e5f65a181a40d3d5509d34f75d.hbc (3.4MB)\r\n\r\n\u203A Files (1):\r\nmetadata.json (2.8KB)\r\n\r\nExported: node_modules/.cache/expo-go-validation/ios\r\n",
+        "durationMs": 22376
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npm.CMD",
+        "args": [
+          "ci",
+          "--legacy-peer-deps"
+        ],
+        "cwd": "E:\\\u0110NT\\App_ghtk-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "expo-go-platform-config",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "E:\\\u0110NT\\App_ghtk-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "expo-android-bundle",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npx.CMD",
+        "args": [
+          "expo",
+          "export",
+          "--platform",
+          "android",
+          "--output-dir",
+          "node_modules/.cache/expo-go-validation/android"
+        ],
+        "cwd": "E:\\\u0110NT\\App_ghtk-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "expo-ios-bundle",
+        "resolvedExecutable": "C:\\nvm4w\\nodejs\\npx.CMD",
+        "args": [
+          "expo",
+          "export",
+          "--platform",
+          "ios",
+          "--output-dir",
+          "node_modules/.cache/expo-go-validation/ios"
+        ],
+        "cwd": "E:\\\u0110NT\\App_ghtk-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

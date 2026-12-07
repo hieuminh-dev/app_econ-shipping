@@ -3,7 +3,6 @@ import shape from '../../assets/images/shape.png'
 import { useNavigation } from '@react-navigation/native'
 import { useState } from 'react'
 import { login } from '../../services/auth.service'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 
 const LoginScreen = () => {
   const navigation = useNavigation<any>();
@@ -53,11 +52,6 @@ const LoginScreen = () => {
       const response = await login(username, password)
       setIsLoading(false)
 
-      // Lưu token vào AsyncStorage
-      if (response.token) {
-        await AsyncStorage.setItem('userToken', response.token)
-      }
-
       // Lấy role từ response API
       const userRole = response.user.role || 'customer';
       
@@ -79,7 +73,6 @@ const LoginScreen = () => {
       // Log thông tin để debug
       console.log('Login Success:', {
         role: userRole,
-        username: response.user.userName,
         token: response.token ? 'Token received' : 'No token'
       });
       

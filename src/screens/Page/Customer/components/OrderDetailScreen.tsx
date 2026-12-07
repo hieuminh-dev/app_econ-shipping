@@ -4,18 +4,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { getBackendImageUrl } from '../../../../config/api.config';
-import { getCustomerOrderDetails } from '../../../../services/customer.service';
+import {
+  getCustomerOrderDetails,
+  getCustomerOrderDestination,
+  getDeliveryEstimate
+} from '../../../../services/customer.service';
+import type { DeliveryEstimate } from '../../../../services/customer.service';
 import MapView, { Marker, Region, Polyline, PROVIDER_GOOGLE, PROVIDER_DEFAULT } from 'react-native-maps';
-import { forwardGeoCode } from '../../../../services/geocoding.service';
-import { getDirections } from '../../../../services/directions.service';
+import { decodeRoutePolylines } from '../../../../services/directions.service';
 import { Platform } from 'react-native';
 
 interface OrderDetailRouteParams {
-  orderId: number;
+  orderId: number | string;
 }
 
 interface Order {
-  orderId: number;
+  orderId: number | string;
   orderName: string;
   username: string;
   price: number;
@@ -63,6 +67,10 @@ const OrderDetailScreen = () => {
   const [isShipping, setIsShipping] = useState(false);
   const [routeData, setRouteData] = useState<RouteData | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const [deliveryEstimate, setDeliveryEstimate] = useState<DeliveryEstimate | null>(null);
+  const [loadingEstimate, setLoadingEstimate] = useState(false);
+  const [estimateError, setEstimateError] = useState<string | null>(null);
+  const [estimateRefreshToken, setEstimateRefreshToken] = useState(0);
   const mapRef = useRef<MapView>(null);
 
   useEffect(() => {
@@ -76,17 +84,16 @@ const OrderDetailScreen = () => {
       
       // Kiểm tra tất cả các dạng có thể có của trạng thái "đang giao"
       const status = order.status.toLowerCase();
-      const isShippingStatus = status === 'đang giao' || 
+      const isShippingStatus = status === 'approved' ||
+                               status === 'delivering' ||
+                               status === 'đang vận chuyển' ||
+                               status === 'đang giao' ||
                                status === 'shipped' || 
                                status === 'shipping' || 
                                status.includes('giao');
       
       console.log("Kết quả kiểm tra trạng thái:", isShippingStatus);
       setIsShipping(isShippingStatus);
-      
-      if (order.recipient?.address) {
-        fetchRecipientLocation(order.recipient.address);
-      }
     }
   }, [order]);
 
@@ -97,12 +104,78 @@ const OrderDetailScreen = () => {
     }
   }, [recipientLocation, order?.shipperLocation, isShipping]);
 
-  // Thêm useEffect để lấy tuyến đường khi có vị trí shipper và người nhận
   useEffect(() => {
-    if (isShipping && recipientLocation && order?.shipperLocation) {
-      fetchRouteDirections();
+    if (!isShipping || !order?.orderId) {
+      return;
     }
-  }, [recipientLocation, order?.shipperLocation, isShipping]);
+
+    let active = true;
+    setLoadingEstimate(true);
+    setEstimateError(null);
+    getDeliveryEstimate(order.orderId)
+      .then((estimate) => {
+        if (active) {
+          setDeliveryEstimate(estimate);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setDeliveryEstimate(null);
+          setRouteData(null);
+          setEstimateError(error instanceof Error ? error.message : 'Không thể ước tính thời gian giao');
+          void fetchRecipientLocation(order.orderId);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingEstimate(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isShipping, order?.orderId, order?.shipperLocation?.updatedAt, estimateRefreshToken]);
+
+  useEffect(() => {
+    if (!isShipping || !deliveryEstimate) {
+      setRouteData(null);
+      return;
+    }
+
+    const route = deliveryEstimate.routes.find((option) => option.recommended) ||
+      deliveryEstimate.routes[0];
+    if (!route) {
+      setRouteData(null);
+      return;
+    }
+
+    setLoadingRoute(true);
+    try {
+      const coordinates = decodeRoutePolylines(route.polylines);
+      const destination = coordinates[coordinates.length - 1];
+      setRecipientLocation({ lat: destination.latitude, long: destination.longitude });
+      setRouteData({
+        distance: route.distanceMeters < 1000
+          ? `${Math.round(route.distanceMeters)} m`
+          : `${(route.distanceMeters / 1000).toFixed(1)} km`,
+        duration: `${Math.max(1, Math.round(route.durationSeconds / 60))} phút`,
+        coordinates
+      });
+
+      setTimeout(() => {
+        mapRef.current?.fitToCoordinates(coordinates, {
+          edgePadding: { top: 100, right: 100, bottom: 100, left: 100 },
+          animated: true
+        });
+      }, 500);
+    } catch (error) {
+      setRouteData(null);
+      setEstimateError(error instanceof Error ? error.message : 'Không thể hiển thị tuyến đường');
+    } finally {
+      setLoadingRoute(false);
+    }
+  }, [deliveryEstimate, isShipping]);
 
   const updateMapRegion = () => {
     if (!recipientLocation && !order?.shipperLocation) {
@@ -153,15 +226,11 @@ const OrderDetailScreen = () => {
     setMapRegion(newRegion);
   };
 
-  const fetchRecipientLocation = async (address: string) => {
+  const fetchRecipientLocation = async (orderId: number | string) => {
     try {
       setLoadingLocation(true);
-      const location = await forwardGeoCode(address);
-      if (location) {
-        setRecipientLocation(location);
-      } else {
-        console.log('Không thể chuyển đổi địa chỉ sang tọa độ');
-      }
+      const location = await getCustomerOrderDestination(orderId);
+      setRecipientLocation({ lat: location.lat, long: location.long });
     } catch (error) {
       console.error('Lỗi khi lấy tọa độ từ địa chỉ:', error);
     } finally {
@@ -178,73 +247,6 @@ const OrderDetailScreen = () => {
       Alert.alert('Lỗi', error.message || 'Không thể tải chi tiết đơn hàng');
     } finally {
       setLoading(false);
-    }
-  };
-
-  // Hàm đảm bảo tất cả tọa độ đều là số (cho iOS)
-  const ensureNumericCoordinates = (coordinates: Array<{latitude: any, longitude: any}>) => {
-    return coordinates.map(point => ({
-      latitude: typeof point.latitude === 'number' ? point.latitude : parseFloat(point.latitude),
-      longitude: typeof point.longitude === 'number' ? point.longitude : parseFloat(point.longitude)
-    }));
-  };
-
-  // Hàm lấy tuyến đường từ shipper đến người nhận
-  const fetchRouteDirections = async () => {
-    if (!recipientLocation || !order?.shipperLocation) return;
-    
-    try {
-      setLoadingRoute(true);
-      
-      const originCoords = {
-        lat: order.shipperLocation.latitude,
-        long: order.shipperLocation.longitude
-      };
-      
-      const destinationCoords = {
-        lat: recipientLocation.lat,
-        long: recipientLocation.long
-      };
-      
-      console.log('Đang lấy tuyến đường từ:', originCoords, 'đến:', destinationCoords);
-      
-      const result = await getDirections(originCoords, destinationCoords);
-      
-      if (result && result.polylinePoints && result.polylinePoints.length > 0) {
-        // Đảm bảo định dạng tọa độ đúng cho cả iOS và Android
-        const coordinates = ensureNumericCoordinates(result.polylinePoints);
-        
-        setRouteData({
-          distance: result.distance.text,
-          duration: result.duration.text,
-          coordinates: coordinates
-        });
-        
-        console.log('Đã tìm thấy tuyến đường với', coordinates.length, 'điểm');
-        
-        // Điều chỉnh bản đồ để hiển thị toàn bộ tuyến đường
-        if (mapRef.current) {
-          try {
-            setTimeout(() => {
-              mapRef.current?.fitToCoordinates(
-                coordinates,
-                {
-                  edgePadding: { top: 100, right: 100, bottom: 100, left: 100 },
-                  animated: true
-                }
-              );
-            }, 500);
-          } catch (error) {
-            console.error('Lỗi khi điều chỉnh bản đồ:', error);
-          }
-        }
-      } else {
-        console.log('Không tìm thấy tuyến đường hoặc tuyến đường không có điểm nào');
-      }
-    } catch (error) {
-      console.error('Lỗi khi lấy tuyến đường:', error);
-    } finally {
-      setLoadingRoute(false);
     }
   };
 
@@ -463,6 +465,45 @@ const OrderDetailScreen = () => {
                 </View>
               </View>
             )}
+            <View className="px-4 py-3 bg-white border-t border-gray-100">
+              <Text className="font-semibold text-gray-800">Thời gian giao dự kiến</Text>
+              <Text className="text-xs text-gray-500 mt-1">
+                Chỉ là ước tính theo vị trí shipper mới nhất, không phải cam kết giao hàng.
+              </Text>
+              <TouchableOpacity
+                className="self-start mt-2"
+                onPress={() => setEstimateRefreshToken((current) => current + 1)}
+                disabled={loadingEstimate}
+              >
+                <Text className="text-sm font-medium text-blue-700">
+                  {loadingEstimate ? 'Đang cập nhật...' : 'Cập nhật ước tính'}
+                </Text>
+              </TouchableOpacity>
+              {loadingEstimate && <ActivityIndicator className="mt-3 self-start" color="#2563eb" />}
+              {estimateError && (
+                <Text className="text-sm text-gray-500 mt-2">{estimateError}</Text>
+              )}
+              {deliveryEstimate?.routes.map((option) => (
+                <View key={option.id} className="mt-3 flex-row justify-between items-center">
+                  <View>
+                    <Text className="text-sm text-gray-700">
+                      {option.recommended ? 'Tuyến đề xuất' : `Tuyến thay thế ${option.id}`}
+                      {' · '}{(option.distanceMeters / 1000).toFixed(1)} km
+                    </Text>
+                    <Text className="text-xs text-gray-500">
+                      Cập nhật vị trí: {new Date(deliveryEstimate.shipperLocationUpdatedAt).toLocaleTimeString()}
+                    </Text>
+                  </View>
+                  <Text className="text-sm font-semibold text-blue-700">
+                    {new Date(option.estimatedArrival).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                    {' · '}{Math.max(1, Math.round(option.durationSeconds / 60))} phút
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         )}
         

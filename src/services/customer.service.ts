@@ -13,7 +13,7 @@ interface ShipperLocation {
 
 // Interface cho Order
 interface Order {
-  orderId: number;
+  orderId: number | string;
   orderName: string;
   username: string;
   price: number;
@@ -35,7 +35,7 @@ interface Order {
 }
 
 // Lấy danh sách đơn hàng của khách hàng
-export const getCustomerOrders = async () => {
+export const getCustomerOrders = async (): Promise<Order[]> => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {
@@ -53,7 +53,14 @@ export const getCustomerOrders = async () => {
     }
 
     // Kiểm tra và chuyển đổi dữ liệu trả về thành mảng Order[]
-    let ordersArray = Array.isArray(response.data) ? response.data : Object.values(response.data);
+    const responseOrders = Array.isArray(response.data)
+      ? response.data
+      : response.data?.orders;
+    if (!Array.isArray(responseOrders)) {
+      throw new Error('Dữ liệu danh sách đơn hàng không hợp lệ');
+    }
+
+    let ordersArray = responseOrders;
     
     // Đảm bảo mỗi phần tử trong mảng có đúng cấu trúc của Order
     ordersArray = ordersArray.map(order => ({
@@ -84,8 +91,7 @@ export const getCustomerOrders = async () => {
     
     console.log('✅ Get Customer Orders Success:', {
       status: response.status,
-      count: ordersArray.length,
-      data: ordersArray
+      count: ordersArray.length
     });
     return ordersArray;
   } catch (error: any) {
@@ -94,8 +100,104 @@ export const getCustomerOrders = async () => {
   }
 };
 
+export interface DeliveryRouteOption {
+  id: number;
+  distanceMeters: number;
+  durationSeconds: number;
+  polylines: string[];
+  estimatedArrival: string;
+  recommended: boolean;
+}
+
+export interface DeliveryEstimate {
+  generatedAt: string;
+  shipperLocationUpdatedAt: string | number;
+  routes: DeliveryRouteOption[];
+}
+
+export interface CustomerOrderDestination {
+  lat: number;
+  long: number;
+  address: string;
+  city: string;
+  country: string;
+  postalCode: string;
+}
+
+export const getCustomerOrderDestination = async (
+  orderId: number | string
+): Promise<CustomerOrderDestination> => {
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) {
+      throw new Error('Vui lòng đăng nhập để xem vị trí người nhận');
+    }
+
+    const response = await axios.get(
+      `${API_URL}/customer/orders/${encodeURIComponent(orderId)}/destination`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+  } catch (error: any) {
+    throw new Error(
+      error.response?.data?.error || error.message || 'Không thể xác định vị trí người nhận'
+    );
+  }
+};
+
+export const getDeliveryEstimate = async (orderId: number | string): Promise<DeliveryEstimate> => {
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) {
+      throw new Error('Vui lòng đăng nhập để xem thời gian giao dự kiến');
+    }
+
+    const response = await axios.get(
+      `${API_URL}/customer/orders/${encodeURIComponent(orderId)}/estimate`,
+      {
+        headers: { Authorization: `Bearer ${token}` }
+      }
+    );
+
+    return response.data;
+  } catch (error: any) {
+    throw new Error(
+      error.response?.data?.error || error.message || 'Không thể ước tính thời gian giao'
+    );
+  }
+};
+
+export interface OrderAssistantMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export const askOrderAssistant = async (
+  message: string,
+  history: OrderAssistantMessage[]
+): Promise<string> => {
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) {
+      throw new Error('Vui lòng đăng nhập để sử dụng trợ lý đơn hàng');
+    }
+
+    const response = await axios.post(
+      `${API_URL}/customer/assistant`,
+      { message, history },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data.answer;
+  } catch (error: any) {
+    throw new Error(
+      error.response?.data?.error || error.message || 'Trợ lý chưa thể trả lời lúc này'
+    );
+  }
+};
+
 // Xem chi tiết đơn hàng
-export const getCustomerOrderDetails = async (orderId: number): Promise<Order> => {
+export const getCustomerOrderDetails = async (orderId: number | string): Promise<Order> => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {

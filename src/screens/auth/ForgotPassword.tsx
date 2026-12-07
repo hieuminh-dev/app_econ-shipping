@@ -66,7 +66,7 @@ const ForgotPassword = () => {
                     className="absolute top-12 left-4 p-2"
                     onPress={() => navigation.goBack()}
                 >
-                    <ArrowLeft stroke="#000" width={24} height={24} />
+                    <ArrowLeft color="#000" width={24} height={24} />
                 </TouchableOpacity>
             </View>
             

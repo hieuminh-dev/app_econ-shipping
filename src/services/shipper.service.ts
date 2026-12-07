@@ -1,13 +1,13 @@
 import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL } from '../config/api.config';
+import { getAuthToken } from '../config/auth.config';
 
 const API_URL = API_BASE_URL;
 
 // Lấy danh sách đơn hàng được phân công cho shipper
 export const getShipperOrders = async () => {
   try {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     if (!token) {
       throw new Error('Vui lòng đăng nhập để xem danh sách đơn hàng');
     }
@@ -22,12 +22,18 @@ export const getShipperOrders = async () => {
       throw new Error(response.data.message || 'Lỗi khi lấy danh sách đơn hàng');
     }
 
+    const orders = Array.isArray(response.data)
+      ? response.data
+      : response.data?.orders;
+    if (!Array.isArray(orders)) {
+      throw new Error('Dữ liệu danh sách đơn hàng không hợp lệ');
+    }
+
     console.log('✅ Get Shipper Orders Success:', {
       status: response.status,
-      count: response.data.length,
-      data: response.data
+      count: orders.length,
     });
-    return response.data;
+    return orders;
   } catch (error: any) {
     console.error('❌ Error fetching shipper orders:', error);
     throw new Error(error.response?.data?.error || error.message || 'Không thể lấy danh sách đơn hàng');
@@ -35,9 +41,9 @@ export const getShipperOrders = async () => {
 };
 
 // Cập nhật trạng thái đơn hàng
-export const updateOrderStatus = async (orderId: number, status: string) => {
+export const updateOrderStatus = async (orderId: number | string, status: string) => {
   try {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     if (!token) {
       throw new Error('Vui lòng đăng nhập để cập nhật trạng thái đơn hàng');
     }
@@ -70,9 +76,9 @@ export const updateOrderStatus = async (orderId: number, status: string) => {
 };
 
 // Xem chi tiết đơn hàng
-export const getOrderDetails = async (orderId: number) => {
+export const getOrderDetails = async (orderId: number | string) => {
   try {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     if (!token) {
       throw new Error('Vui lòng đăng nhập để xem chi tiết đơn hàng');
     }
@@ -92,7 +98,7 @@ export const getOrderDetails = async (orderId: number) => {
       orderId
     });
 
-    return response.data;
+    return response.data.order ?? response.data;
   } catch (error: any) {
     console.error('❌ Error fetching order details:', error);
     throw new Error(error.response?.data?.error || error.message || 'Không thể lấy chi tiết đơn hàng');
@@ -102,7 +108,7 @@ export const getOrderDetails = async (orderId: number) => {
 // Cập nhật vị trí hiện tại của shipper lên server
 export const updateShipperLocation = async (lat: number, long: number) => {
   try {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     if (!token) {
       throw new Error('Vui lòng đăng nhập để cập nhật vị trí');
     }
@@ -133,7 +139,6 @@ export const updateShipperLocation = async (lat: number, long: number) => {
     return response.data;
   } catch (error: any) {
     console.error('❌ Error updating shipper location:', error);
-    // Không throw error để tránh làm crash app khi cập nhật vị trí
-    return null;
+    throw new Error(error.response?.data?.error || error.message || 'Không thể cập nhật vị trí shipper');
   }
 };
