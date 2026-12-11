@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, TouchableOpacity, Image, ScrollView, FlatList, ActivityIndicator, Alert, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
+import { View, Text, TouchableOpacity, Image, ScrollView, FlatList, ActivityIndicator, Alert, Linking, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { getBackendImageUrl } from '../../../../config/api.config';
 import {
@@ -37,10 +37,15 @@ interface Order {
   };
   createdAt?: string;
   description?: string;
+  shipperId?: number | string;
   shipperLocation?: {
     latitude: number;
     longitude: number;
-    updatedAt: string;
+    updatedAt?: string | number;
+  };
+  deliveryProof?: {
+    photoUrl?: string;
+    capturedAt?: string;
   };
 }
 
@@ -55,6 +60,18 @@ interface RouteData {
   coordinates: { latitude: number; longitude: number }[];
 }
 
+const ORDER_REFRESH_INTERVAL_MS = 15000;
+const MIN_ESTIMATE_REFRESH_INTERVAL_MS = 60000;
+const MAX_SHIPPER_LOCATION_AGE_MS = 15 * 60 * 1000;
+const SHIPPING_STATUSES = new Set([
+  'approved',
+  'delivering',
+  'shipped',
+  'shipping',
+  'đang giao',
+  'đang vận chuyển'
+]);
+
 const OrderDetailScreen = () => {
   const navigation = useNavigation();
   const route = useRoute();
@@ -64,7 +81,6 @@ const OrderDetailScreen = () => {
   const [recipientLocation, setRecipientLocation] = useState<Location | null>(null);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
-  const [isShipping, setIsShipping] = useState(false);
   const [routeData, setRouteData] = useState<RouteData | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [deliveryEstimate, setDeliveryEstimate] = useState<DeliveryEstimate | null>(null);
@@ -72,30 +88,71 @@ const OrderDetailScreen = () => {
   const [estimateError, setEstimateError] = useState<string | null>(null);
   const [estimateRefreshToken, setEstimateRefreshToken] = useState(0);
   const mapRef = useRef<MapView>(null);
+  const hasLoadedOrderRef = useRef(false);
+  const estimateRequestStartedAtRef = useRef(0);
+  const forceEstimateRefreshRef = useRef(false);
+  const normalizedStatus = order?.status?.trim().toLocaleLowerCase('vi') || '';
+  const isShipping = SHIPPING_STATUSES.has(normalizedStatus);
 
-  useEffect(() => {
-    fetchOrderDetails();
-  }, []);
+  const openOpenStreetMapAttribution = () => {
+    Linking.openURL('https://www.openstreetmap.org/copyright').catch((error) => {
+      console.error('Unable to open OpenStreetMap attribution:', error);
+    });
+  };
 
-  useEffect(() => {
-    if (order) {
-      // Kiểm tra nếu đơn hàng đang trong trạng thái giao hàng
-      console.log("Trạng thái đơn hàng:", order.status);
-      
-      // Kiểm tra tất cả các dạng có thể có của trạng thái "đang giao"
-      const status = order.status.toLowerCase();
-      const isShippingStatus = status === 'approved' ||
-                               status === 'delivering' ||
-                               status === 'đang vận chuyển' ||
-                               status === 'đang giao' ||
-                               status === 'shipped' || 
-                               status === 'shipping' || 
-                               status.includes('giao');
-      
-      console.log("Kết quả kiểm tra trạng thái:", isShippingStatus);
-      setIsShipping(isShippingStatus);
-    }
-  }, [order]);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let requestInProgress = false;
+
+      const refreshOrder = async (initialLoad = false) => {
+        if (requestInProgress) return;
+        requestInProgress = true;
+        const showInitialLoading = initialLoad && !hasLoadedOrderRef.current;
+        if (showInitialLoading) setLoading(true);
+
+        try {
+          const details = await getCustomerOrderDetails(params.orderId);
+          if (!active) return;
+
+          setOrder((current) => {
+            if (
+              current &&
+              current.status === details.status &&
+              String(current.shipperId ?? '') === String(details.shipperId ?? '') &&
+              String(current.shipperLocation?.updatedAt ?? '') ===
+                String(details.shipperLocation?.updatedAt ?? '')
+            ) {
+              return current;
+            }
+            return details;
+          });
+          hasLoadedOrderRef.current = true;
+        } catch (error) {
+          if (!active) return;
+          if (showInitialLoading) {
+            Alert.alert('Lỗi', error instanceof Error ? error.message : 'Không thể tải chi tiết đơn hàng');
+          } else {
+            console.error('Error refreshing order tracking:', error);
+          }
+        } finally {
+          requestInProgress = false;
+          if (active && showInitialLoading) setLoading(false);
+        }
+      };
+
+      void refreshOrder(true);
+      const intervalId = setInterval(
+        () => void refreshOrder(),
+        ORDER_REFRESH_INTERVAL_MS
+      );
+
+      return () => {
+        active = false;
+        clearInterval(intervalId);
+      };
+    }, [params.orderId])
+  );
 
   // Cập nhật vùng hiển thị trên bản đồ khi có vị trí người nhận hoặc vị trí shipper
   useEffect(() => {
@@ -105,9 +162,48 @@ const OrderDetailScreen = () => {
   }, [recipientLocation, order?.shipperLocation, isShipping]);
 
   useEffect(() => {
+    if (isShipping && mapRegion) {
+      mapRef.current?.animateToRegion(mapRegion, 450);
+    }
+  }, [isShipping, mapRegion]);
+
+  useEffect(() => {
+    if (isShipping && order?.orderId && !recipientLocation) {
+      void fetchRecipientLocation(order.orderId);
+    }
+  }, [isShipping, order?.orderId, recipientLocation]);
+
+  useEffect(() => {
     if (!isShipping || !order?.orderId) {
+      setDeliveryEstimate(null);
+      setRouteData(null);
+      setEstimateError(null);
       return;
     }
+
+    const updatedAt = order.shipperLocation?.updatedAt;
+    const updatedAtMs = typeof updatedAt === 'number' ? updatedAt : Date.parse(updatedAt || '');
+    const now = Date.now();
+    const hasFreshLocation = Number.isFinite(updatedAtMs) &&
+      updatedAtMs <= now &&
+      now - updatedAtMs <= MAX_SHIPPER_LOCATION_AGE_MS;
+
+    if (!hasFreshLocation) {
+      setDeliveryEstimate(null);
+      setRouteData(null);
+      setEstimateError('Đang chờ shipper gửi vị trí GPS mới.');
+      return;
+    }
+
+    const forceRefresh = forceEstimateRefreshRef.current;
+    forceEstimateRefreshRef.current = false;
+    if (
+      !forceRefresh &&
+      now - estimateRequestStartedAtRef.current < MIN_ESTIMATE_REFRESH_INTERVAL_MS
+    ) {
+      return;
+    }
+    estimateRequestStartedAtRef.current = now;
 
     let active = true;
     setLoadingEstimate(true);
@@ -120,10 +216,7 @@ const OrderDetailScreen = () => {
       })
       .catch((error) => {
         if (active) {
-          setDeliveryEstimate(null);
-          setRouteData(null);
           setEstimateError(error instanceof Error ? error.message : 'Không thể ước tính thời gian giao');
-          void fetchRecipientLocation(order.orderId);
         }
       })
       .finally(() => {
@@ -135,7 +228,12 @@ const OrderDetailScreen = () => {
     return () => {
       active = false;
     };
-  }, [isShipping, order?.orderId, order?.shipperLocation?.updatedAt, estimateRefreshToken]);
+  }, [
+    isShipping,
+    order?.orderId,
+    order?.shipperLocation?.updatedAt,
+    estimateRefreshToken
+  ]);
 
   useEffect(() => {
     if (!isShipping || !deliveryEstimate) {
@@ -163,12 +261,13 @@ const OrderDetailScreen = () => {
         coordinates
       });
 
-      setTimeout(() => {
+      const fitTimeout = setTimeout(() => {
         mapRef.current?.fitToCoordinates(coordinates, {
-          edgePadding: { top: 100, right: 100, bottom: 100, left: 100 },
+          edgePadding: { top: 45, right: 45, bottom: 45, left: 45 },
           animated: true
         });
       }, 500);
+      return () => clearTimeout(fitTimeout);
     } catch (error) {
       setRouteData(null);
       setEstimateError(error instanceof Error ? error.message : 'Không thể hiển thị tuyến đường');
@@ -216,8 +315,8 @@ const OrderDetailScreen = () => {
     }
 
     const newRegion = {
-      latitude: regionLatitude || 0,
-      longitude: regionLongitude || 0,
+      latitude: regionLatitude ?? 0,
+      longitude: regionLongitude ?? 0,
       latitudeDelta: latDelta,
       longitudeDelta: longDelta,
     };
@@ -238,29 +337,29 @@ const OrderDetailScreen = () => {
     }
   };
 
-  const fetchOrderDetails = async () => {
-    try {
-      setLoading(true);
-      const details = await getCustomerOrderDetails(params.orderId);
-      setOrder(details);
-    } catch (error: any) {
-      Alert.alert('Lỗi', error.message || 'Không thể tải chi tiết đơn hàng');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const getStatusColor = (status: string) => {
-    switch (status.toLowerCase()) {
+    switch (status.trim().toLocaleLowerCase('vi')) {
       case 'pending':
+      case 'chờ xác nhận':
         return '#f39c12'; // Màu cam
       case 'processing':
+      case 'đã xác nhận':
         return '#3498db'; // Màu xanh dương
       case 'shipped':
+      case 'shipping':
+      case 'delivering':
+      case 'đang giao':
+      case 'đang vận chuyển':
         return '#2ecc71'; // Màu xanh lá
       case 'delivered':
+      case 'completed':
+      case 'đã giao':
+      case 'hoàn thành':
         return '#27ae60'; // Màu xanh lá đậm
       case 'cancelled':
+      case 'canceled':
+      case 'đã hủy':
+      case 'đã huỷ':
         return '#e74c3c'; // Màu đỏ
       default:
         return '#95a5a6'; // Màu xám
@@ -268,16 +367,28 @@ const OrderDetailScreen = () => {
   };
 
   const getStatusText = (status: string) => {
-    switch (status.toLowerCase()) {
+    switch (status.trim().toLocaleLowerCase('vi')) {
       case 'pending':
-        return 'Chờ xử lý';
+      case 'chờ xác nhận':
+        return 'Chờ xác nhận';
       case 'processing':
-        return 'Đang xử lý';
+      case 'đã xác nhận':
+        return 'Đã xác nhận';
       case 'shipped':
+      case 'shipping':
+      case 'delivering':
+      case 'đang vận chuyển':
+      case 'đang giao':
         return 'Đang giao';
       case 'delivered':
+      case 'completed':
+      case 'đã giao':
+      case 'hoàn thành':
         return 'Đã giao';
       case 'cancelled':
+      case 'canceled':
+      case 'đã hủy':
+      case 'đã huỷ':
         return 'Đã hủy';
       default:
         return status;
@@ -285,16 +396,28 @@ const OrderDetailScreen = () => {
   };
 
   const getStatusIcon = (status: string) => {
-    switch (status.toLowerCase()) {
+    switch (status.trim().toLocaleLowerCase('vi')) {
       case 'pending':
+      case 'chờ xác nhận':
         return <Ionicons name="time" size={18} color="#f39c12" />;
       case 'processing':
+      case 'đã xác nhận':
         return <Ionicons name="sync" size={18} color="#3498db" />;
       case 'shipped':
+      case 'shipping':
+      case 'delivering':
+      case 'đang giao':
+      case 'đang vận chuyển':
         return <Ionicons name="car" size={18} color="#2ecc71" />;
       case 'delivered':
+      case 'completed':
+      case 'đã giao':
+      case 'hoàn thành':
         return <Ionicons name="checkmark-circle" size={18} color="#27ae60" />;
       case 'cancelled':
+      case 'canceled':
+      case 'đã hủy':
+      case 'đã huỷ':
         return <Ionicons name="close-circle" size={18} color="#e74c3c" />;
       default:
         return <Ionicons name="help" size={18} color="#95a5a6" />;
@@ -317,9 +440,10 @@ const OrderDetailScreen = () => {
     return price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' đ';
   };
 
-  const formatShipperUpdateTime = (updatedAt?: string) => {
+  const formatShipperUpdateTime = (updatedAt?: string | number) => {
     if (!updatedAt) return 'N/A';
     const date = new Date(updatedAt);
+    if (Number.isNaN(date.getTime())) return 'N/A';
     return date.toLocaleTimeString('vi-VN', {
       hour: '2-digit',
       minute: '2-digit',
@@ -361,153 +485,180 @@ const OrderDetailScreen = () => {
         <Text className="text-lg font-bold text-gray-800">Chi tiết đơn hàng</Text>
       </View>
       
-      <ScrollView className="flex-1">
-        {/* DEBUG: Chỉ hiển thị khi đang gỡ lỗi, sau đó có thể bỏ */}
-        {/* <View className="px-4 py-2 bg-yellow-100">
-          <Text className="text-gray-700">Trạng thái: {order?.status} (isShipping: {isShipping ? 'true' : 'false'})</Text>
-        </View> */}
-        
+      <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 28 }}>
         {isShipping && (
-          <View style={{ height: 270 }}>
-            {(recipientLocation || order?.shipperLocation) && mapRegion ? (
-              <MapView 
-                ref={mapRef}
-                provider={Platform.OS === 'ios' ? undefined : PROVIDER_GOOGLE}
-                style={{ width: '100%', height: '100%' }}
-                initialRegion={mapRegion}
-                region={mapRegion}
-                mapType={Platform.OS === 'ios' ? 'standard' : 'standard'}
-                rotateEnabled={true}
-                pitchEnabled={true}
-                showsUserLocation={false}
-                loadingEnabled={true}
-              >
-                {/* Hiển thị tuyến đường - iOS cần strokeColor khác */}
-                {routeData && routeData.coordinates.length > 0 && (
-                  <>
-                    {/* Đường nền - chỉ cho iOS, tạo hiệu ứng đường đậm hơn */}
-                    {Platform.OS === 'ios' && (
+          <View className="px-4 pt-4">
+            <View className="mb-3 flex-row items-center justify-between">
+              <View>
+                <Text className="text-xl font-bold text-slate-900">Theo dõi đơn hàng</Text>
+                <Text className="mt-1 text-xs text-slate-500">Mã đơn #{order.orderId}</Text>
+              </View>
+              <View className="flex-row items-center rounded-full bg-emerald-50 px-3 py-2">
+                <View className="mr-2 h-2 w-2 rounded-full bg-emerald-500" />
+                <Text className="text-xs font-semibold text-emerald-700">Đang vận chuyển</Text>
+              </View>
+            </View>
+
+            <View className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+              {(recipientLocation || order.shipperLocation) && mapRegion ? (
+                <View className="relative" style={{ height: 260 }}>
+                  <MapView
+                    ref={mapRef}
+                    provider={Platform.OS === 'ios' ? undefined : PROVIDER_GOOGLE}
+                    style={StyleSheet.absoluteFill}
+                    initialRegion={mapRegion}
+                    mapType="standard"
+                    rotateEnabled={false}
+                    pitchEnabled={false}
+                    showsUserLocation={false}
+                    loadingEnabled
+                  >
+                    {routeData && routeData.coordinates.length > 0 && (
                       <Polyline
                         coordinates={routeData.coordinates}
-                        strokeWidth={7}
-                        strokeColor={'rgba(74, 137, 243, 0.3)'}
-                        zIndex={0}
+                        strokeWidth={Platform.OS === 'ios' ? 4 : 5}
+                        strokeColor="#2563EB"
+                        tappable={false}
                       />
                     )}
-                    
-                    {/* Đường chính */}
-                    <Polyline
-                      coordinates={routeData.coordinates}
-                      strokeWidth={Platform.OS === 'ios' ? 4 : 5}
-                      strokeColor={Platform.OS === 'ios' ? '#4a89f3' : '#3B82F6'}
-                      tappable={false}
-                      zIndex={1}
-                    />
-                  </>
-                )}
-                
-                {recipientLocation && (
-                  <Marker
-                    coordinate={{
-                      latitude: recipientLocation.lat,
-                      longitude: recipientLocation.long
-                    }}
-                    title="Địa chỉ người nhận"
-                    description={order?.recipient.address}
-                    pinColor="#e74c3c" // Màu đỏ cho vị trí người nhận
+                    {recipientLocation && (
+                      <Marker
+                        coordinate={{
+                          latitude: recipientLocation.lat,
+                          longitude: recipientLocation.long
+                        }}
+                        title="Địa chỉ người nhận"
+                        description={order.recipient.address}
+                      >
+                        <View className="items-center justify-center">
+                          <Ionicons name="location" size={36} color="#EF4444" />
+                        </View>
+                      </Marker>
+                    )}
+                    {order.shipperLocation && (
+                      <Marker
+                        coordinate={{
+                          latitude: order.shipperLocation.latitude,
+                          longitude: order.shipperLocation.longitude
+                        }}
+                        title="Vị trí shipper"
+                        description={`Cập nhật lúc ${formatShipperUpdateTime(order.shipperLocation.updatedAt)}`}
+                      >
+                        <View className="rounded-full border-2 border-white bg-blue-600 p-2">
+                          <Ionicons name="car" size={16} color="#FFFFFF" />
+                        </View>
+                      </Marker>
+                    )}
+                  </MapView>
+                  <TouchableOpacity
+                    accessibilityRole="link"
+                    accessibilityLabel="OpenStreetMap copyright and attribution"
+                    className="absolute bottom-2 right-2 rounded bg-white/90 px-2 py-1"
+                    onPress={openOpenStreetMapAttribution}
                   >
-                    <View className="items-center justify-center">
-                      <Ionicons name="location" size={36} color="#FF3B30" />
-                    </View>
-                  </Marker>
-                )}
-                {order?.shipperLocation && (
-                  <Marker
-                    coordinate={{
-                      latitude: order.shipperLocation.latitude,
-                      longitude: order.shipperLocation.longitude
-                    }}
-                    title="Vị trí shipper"
-                    description={`Cập nhật lúc: ${formatShipperUpdateTime(order.shipperLocation.updatedAt)}`}
-                    pinColor="#3498db" // Màu xanh cho vị trí shipper
-                  >
-                    <View className="bg-blue-500 p-2 rounded-full border-2 border-white">
-                      <Ionicons name="car" size={16} color="#fff" />
-                    </View>
-                  </Marker>
-                )}
-              </MapView>
-            ) : (
-              <View className="w-full h-[270px] bg-gray-200 justify-center items-center">
-                {loadingLocation || loadingRoute ? (
-                  <ActivityIndicator size="large" color="#3498db" />
-                ) : (
-                  <View className="p-4 items-center">
-                    <Text className="text-gray-500 mb-2">Không thể hiển thị bản đồ</Text>
-                    <Text className="text-xs text-gray-400">
-                      {recipientLocation ? 'Có vị trí người nhận' : 'Không có vị trí người nhận'} | 
-                      {order?.shipperLocation ? 'Có vị trí shipper' : 'Không có vị trí shipper'} | 
-                      {mapRegion ? 'Có region' : 'Không có region'}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            )}
-            
-            {/* Hiển thị thông tin tuyến đường */}
+                    <Text className="text-[10px] text-slate-700">© OpenStreetMap contributors</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View className="items-center justify-center bg-slate-100" style={{ height: 260 }}>
+                  {loadingLocation || loadingRoute ? (
+                    <ActivityIndicator size="large" color="#2563EB" />
+                  ) : (
+                    <>
+                      <Ionicons name="location-outline" size={32} color="#64748B" />
+                      <Text className="mt-2 text-sm text-slate-600">
+                        Đang chờ vị trí giao hàng
+                      </Text>
+                    </>
+                  )}
+                </View>
+              )}
+            </View>
+
             {routeData && (
-              <View className="px-4 py-3 bg-blue-50">
-                <View className="flex-row items-center">
-                  <Ionicons name="car" size={18} color="#3B82F6" />
-                  <Text className="text-blue-600 ml-2 font-medium">
-                    Khoảng cách: {routeData.distance} ({routeData.duration})
+              <View className="mt-3 flex-row items-center rounded-2xl bg-blue-50 p-4">
+                <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-blue-100">
+                  <Ionicons name="navigate" size={20} color="#2563EB" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-xs font-medium text-blue-700">Lộ trình hiện tại</Text>
+                  <Text className="mt-1 text-sm font-bold text-slate-900">
+                    {routeData.distance} · khoảng {routeData.duration}
                   </Text>
                 </View>
               </View>
             )}
-            <View className="px-4 py-3 bg-white border-t border-gray-100">
-              <Text className="font-semibold text-gray-800">Thời gian giao dự kiến</Text>
-              <Text className="text-xs text-gray-500 mt-1">
-                Chỉ là ước tính theo vị trí shipper mới nhất, không phải cam kết giao hàng.
-              </Text>
-              <TouchableOpacity
-                className="self-start mt-2"
-                onPress={() => setEstimateRefreshToken((current) => current + 1)}
-                disabled={loadingEstimate}
-              >
-                <Text className="text-sm font-medium text-blue-700">
-                  {loadingEstimate ? 'Đang cập nhật...' : 'Cập nhật ước tính'}
-                </Text>
-              </TouchableOpacity>
-              {loadingEstimate && <ActivityIndicator className="mt-3 self-start" color="#2563eb" />}
-              {estimateError && (
-                <Text className="text-sm text-gray-500 mt-2">{estimateError}</Text>
-              )}
-              {deliveryEstimate?.routes.map((option) => (
-                <View key={option.id} className="mt-3 flex-row justify-between items-center">
-                  <View>
-                    <Text className="text-sm text-gray-700">
-                      {option.recommended ? 'Tuyến đề xuất' : `Tuyến thay thế ${option.id}`}
-                      {' · '}{(option.distanceMeters / 1000).toFixed(1)} km
-                    </Text>
-                    <Text className="text-xs text-gray-500">
-                      Cập nhật vị trí: {new Date(deliveryEstimate.shipperLocationUpdatedAt).toLocaleTimeString()}
+
+            <View className="mt-3 rounded-2xl border border-slate-200 bg-white p-4">
+              <View className="flex-row items-start justify-between">
+                <View className="flex-1 flex-row">
+                  <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-amber-50">
+                    <Ionicons name="time-outline" size={21} color="#D97706" />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-base font-bold text-slate-900">Thời gian giao dự kiến</Text>
+                    <Text className="mt-1 text-xs leading-5 text-slate-500">
+                      Ước tính từ vị trí GPS gần nhất của shipper.
                     </Text>
                   </View>
-                  <Text className="text-sm font-semibold text-blue-700">
-                    {new Date(option.estimatedArrival).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                    {' · '}{Math.max(1, Math.round(option.durationSeconds / 60))} phút
-                  </Text>
+                </View>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Cập nhật thời gian giao dự kiến"
+                  className="ml-2 rounded-lg bg-blue-50 px-3 py-2"
+                  onPress={() => {
+                    forceEstimateRefreshRef.current = true;
+                    setEstimateRefreshToken((current) => current + 1);
+                  }}
+                  disabled={loadingEstimate}
+                >
+                  {loadingEstimate ? (
+                    <ActivityIndicator size="small" color="#2563EB" />
+                  ) : (
+                    <Ionicons name="refresh" size={18} color="#2563EB" />
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {estimateError && (
+                <View className="mt-3 flex-row items-start rounded-xl bg-amber-50 p-3">
+                  <Ionicons name="information-circle-outline" size={17} color="#B45309" />
+                  <Text className="ml-2 flex-1 text-xs leading-5 text-amber-800">{estimateError}</Text>
+                </View>
+              )}
+
+              {deliveryEstimate?.routes.map((option) => (
+                <View
+                  key={option.id}
+                  className="mt-3 flex-row items-center justify-between rounded-xl bg-slate-50 p-3"
+                >
+                  <View className="mr-2 flex-1">
+                    <Text className="text-sm font-semibold text-slate-800">
+                      {option.recommended ? 'Tuyến đề xuất' : `Tuyến thay thế ${option.id}`}
+                    </Text>
+                    <Text className="mt-1 text-xs text-slate-500">
+                      {(option.distanceMeters / 1000).toFixed(1)} km · cập nhật GPS{' '}
+                      {formatShipperUpdateTime(deliveryEstimate.shipperLocationUpdatedAt)}
+                    </Text>
+                  </View>
+                  <View className="items-end">
+                    <Text className="text-base font-bold text-blue-700">
+                      {new Date(option.estimatedArrival).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </Text>
+                    <Text className="mt-1 text-xs text-slate-500">
+                      khoảng {Math.max(1, Math.round(option.durationSeconds / 60))} phút
+                    </Text>
+                  </View>
                 </View>
               ))}
             </View>
           </View>
         )}
-        
-        <View className="p-4 mt-20">
+
+        <View className="p-4 mt-4">
           <View className="mb-5 bg-white rounded-xl p-4 shadow-sm">
             <Text className="text-base font-bold text-gray-800 mb-3">Thông tin đơn hàng</Text>
             <View className="flex flex-row items-center mb-2">
@@ -590,6 +741,22 @@ const OrderDetailScreen = () => {
                   />
                 ))}
               </ScrollView>
+            </View>
+          )}
+
+          {order.deliveryProof?.photoUrl && (
+            <View className="mb-5 bg-white rounded-xl p-4 shadow-sm">
+              <Text className="text-base font-bold text-gray-800 mb-3">Ảnh xác nhận giao hàng</Text>
+              <Image
+                source={{ uri: getBackendImageUrl(order.deliveryProof.photoUrl) }}
+                className="w-full h-60 rounded-lg"
+                resizeMode="cover"
+              />
+              {order.deliveryProof.capturedAt ? (
+                <Text className="text-xs text-gray-500 mt-2">
+                  Ghi nhận lúc {new Date(order.deliveryProof.capturedAt).toLocaleString('vi-VN')}
+                </Text>
+              ) : null}
             </View>
           )}
         </View>

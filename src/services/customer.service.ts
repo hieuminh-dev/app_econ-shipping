@@ -8,7 +8,7 @@ const API_URL = API_BASE_URL;
 interface ShipperLocation {
   latitude: number;
   longitude: number;
-  updatedAt: string;
+  updatedAt?: string | number;
 }
 
 // Interface cho Order
@@ -31,8 +31,41 @@ interface Order {
   };
   createdAt?: string;
   description?: string;
+  shipperId?: number | string;
   shipperLocation?: ShipperLocation;
+  deliveryProof?: {
+    photoUrl?: string;
+    capturedAt?: string;
+  };
 }
+
+const normalizeShipperLocation = (location?: {
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  updatedAt?: string | number | null;
+} | null): ShipperLocation | undefined => {
+  if (
+    location?.latitude === null ||
+    location?.latitude === undefined ||
+    location.longitude === null ||
+    location.longitude === undefined
+  ) {
+    return undefined;
+  }
+
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return undefined;
+  }
+
+  return {
+    latitude,
+    longitude,
+    updatedAt: location.updatedAt ?? undefined
+  };
+};
 
 // Lấy danh sách đơn hàng của khách hàng
 export const getCustomerOrders = async (): Promise<Order[]> => {
@@ -82,11 +115,7 @@ export const getCustomerOrders = async (): Promise<Order[]> => {
       },
       createdAt: order.createdAt,
       description: order.description,
-      shipperLocation: order.shipperLocation ? {
-        latitude: order.shipperLocation.latitude,
-        longitude: order.shipperLocation.longitude,
-        updatedAt: order.shipperLocation.updatedAt
-      } : undefined
+      shipperLocation: normalizeShipperLocation(order.shipperLocation)
     }));
     
     console.log('✅ Get Customer Orders Success:', {
@@ -190,9 +219,9 @@ export const askOrderAssistant = async (
 
     return response.data.answer;
   } catch (error: any) {
-    throw new Error(
-      error.response?.data?.error || error.message || 'Trợ lý chưa thể trả lời lúc này'
-    );
+    const message = error.response?.data?.error || error.message || 'Trợ lý chưa thể trả lời lúc này';
+    const requestId = error.response?.data?.requestId;
+    throw new Error(requestId ? `${message} (Mã hỗ trợ: ${requestId})` : message);
   }
 };
 
@@ -235,11 +264,9 @@ export const getCustomerOrderDetails = async (orderId: number | string): Promise
       },
       createdAt: orderData.createdAt,
       description: orderData.description,
-      shipperLocation: orderData.shipperLocation ? {
-        latitude: orderData.shipperLocation.latitude,
-        longitude: orderData.shipperLocation.longitude,
-        updatedAt: orderData.shipperLocation.updatedAt
-      } : undefined
+      shipperId: orderData.shipperId,
+      shipperLocation: normalizeShipperLocation(orderData.shipperLocation),
+      deliveryProof: orderData.deliveryProof
     };
 
     console.log('✅ Get Customer Order Details Success:', {

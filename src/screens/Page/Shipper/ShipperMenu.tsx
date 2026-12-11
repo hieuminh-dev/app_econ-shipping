@@ -10,7 +10,7 @@ interface ShipperMenuProps {
 }
 
 const ShipperMenu: React.FC<ShipperMenuProps> = ({ visible, onClose }) => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
 
   const handleLogout = () => {
     Alert.alert(
@@ -46,7 +46,7 @@ const ShipperMenu: React.FC<ShipperMenuProps> = ({ visible, onClose }) => {
       icon: 'person',
       title: 'Thông tin cá nhân',
       onPress: () => {
-        Alert.alert('Thông báo', 'Chức năng đang phát triển');
+        navigation.navigate('AccountProfile', { role: 'shipper' });
         onClose();
       }
     },

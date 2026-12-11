@@ -33,6 +33,10 @@ interface Order {
     phone: string;
     address: string;
   };
+  deliveryProof?: {
+    photoUrl?: string;
+    capturedAt?: string;
+  };
 }
 
 const AdminOrders = () => {
@@ -284,6 +288,20 @@ const AdminOrders = () => {
                           />
                       ))}
                     </ScrollView>
+                  </>
+                )}
+
+                {selectedOrder.deliveryProof?.photoUrl && (
+                  <>
+                    <Text className="text-lg font-semibold text-gray-800 mb-2">
+                      Ảnh xác nhận giao hàng:
+                    </Text>
+                    <Image
+                      source={{ uri: getFullPhotoUrl(selectedOrder.deliveryProof.photoUrl) }}
+                      style={{ width: '100%', height: 160 }}
+                      className="rounded-lg mb-4"
+                      resizeMode="cover"
+                    />
                   </>
                 )}
 

@@ -8,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -16,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { logout } from '../../../services/auth.service';
 import { getDashboardStats } from '../../../services/admin.service';
+import { registerForPushNotifications } from '../../../services/notifications.service';
 
 type MenuItem = {
   id: string;
@@ -63,13 +65,19 @@ const menuItems: MenuItem[] = [
 
 const AdminMenu = () => {
   const navigation = useNavigation();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 960;
   const [userCount, setUserCount] = useState(0);
   const [pendingOrderCount, setPendingOrderCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     fetchDashboardStats();
+    void registerForPushNotifications('admin').catch((error) => {
+      console.error('Unable to register admin push notifications:', error);
+    });
   }, []);
 
   const fetchDashboardStats = async (isRefresh = false) => {
@@ -83,8 +91,10 @@ const AdminMenu = () => {
       const stats = await getDashboardStats();
       setUserCount(stats.totalUsers);
       setPendingOrderCount(stats.pendingOrders);
+      setLoadError('');
     } catch (error) {
       console.error('Error fetching dashboard stats:', error);
+      setLoadError(error instanceof Error ? error.message : 'Không thể tải số liệu tổng quan.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -151,7 +161,7 @@ const AdminMenu = () => {
       <StatusBar style="light" />
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, isDesktop && styles.desktopContent]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -161,11 +171,28 @@ const AdminMenu = () => {
         }
         showsVerticalScrollIndicator={false}
       >
+        {isDesktop && (
+          <View style={styles.desktopTopBar}>
+            <View style={styles.topBarBrand}>
+              <View style={styles.topBarMark}>
+                <Ionicons name="flash" size={17} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text style={styles.topBarTitle}>SFlash Admin</Text>
+                <Text style={styles.topBarSubtitle}>Trung tâm điều hành</Text>
+              </View>
+            </View>
+            <View style={styles.adminBadge}>
+              <Ionicons name="shield-checkmark-outline" size={15} color="#1768A5" />
+              <Text style={styles.adminBadgeText}>Quản trị viên</Text>
+            </View>
+          </View>
+        )}
         <LinearGradient
           colors={['#12395D', '#1768A5']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.hero}
+          style={[styles.hero, isDesktop && styles.desktopHero]}
         >
           <View style={styles.heroTop}>
             <View style={styles.brandIcon}>
@@ -180,15 +207,25 @@ const AdminMenu = () => {
               <Ionicons name="log-out-outline" size={19} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.eyebrow}>SFLASH • QUẢN TRỊ</Text>
-          <Text style={styles.title}>Bảng điều khiển</Text>
-          <Text style={styles.subtitle}>Tổng quan hoạt động hệ thống của bạn.</Text>
+          <Text style={styles.eyebrow}>SFLASH • TRUNG TÂM ĐIỀU HÀNH</Text>
+          <Text style={[styles.title, isDesktop && styles.desktopTitle]}>Bảng điều khiển</Text>
+          <Text style={styles.subtitle}>Theo dõi hoạt động và xử lý công việc quan trọng trong một nơi.</Text>
           <View style={styles.heroFoot}>
             <View style={styles.onlineDot} />
             <Text style={styles.onlineText}>Hệ thống đang hoạt động</Text>
             <Ionicons name="sparkles-outline" size={17} color="#C6E4FC" />
           </View>
         </LinearGradient>
+
+        {loadError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle-outline" size={18} color="#B54745" />
+            <Text style={styles.errorText}>{loadError}</Text>
+            <TouchableOpacity onPress={() => fetchDashboardStats(true)}>
+              <Text style={styles.errorAction}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         <View style={styles.sectionHeader}>
           <View>
@@ -198,7 +235,7 @@ const AdminMenu = () => {
           {loading && <ActivityIndicator size="small" color="#1768A5" />}
         </View>
 
-        <View style={styles.statsRow}>
+        <View style={[styles.statsRow, isDesktop && styles.desktopStatsRow]}>
           <View style={styles.statCard}>
             <View style={[styles.statIcon, { backgroundColor: '#EAF2FF' }]}>
               <Ionicons name="people" size={21} color="#2367C9" />
@@ -222,13 +259,13 @@ const AdminMenu = () => {
           </View>
         </View>
 
-        <View style={styles.menuGrid}>
+        <View style={[styles.menuGrid, isDesktop && styles.desktopMenuGrid]}>
           {menuItems.map((item) => (
             <TouchableOpacity
               key={item.id}
               accessibilityRole="button"
               onPress={() => handleMenuPress(item.id)}
-              style={styles.menuCard}
+              style={[styles.menuCard, isDesktop && styles.desktopMenuCard]}
               activeOpacity={0.78}
             >
               <View style={[styles.menuIcon, { backgroundColor: item.background }]}>
@@ -270,6 +307,58 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingBottom: 28,
+    width: '100%',
+    maxWidth: 1180,
+    alignSelf: 'center',
+  },
+  desktopContent: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+  },
+  desktopTopBar: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 5,
+    marginBottom: 15,
+  },
+  topBarBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  topBarMark: {
+    width: 35,
+    height: 35,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1768A5',
+    marginRight: 10,
+  },
+  topBarTitle: {
+    color: '#1C344B',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  topBarSubtitle: {
+    color: '#8493A2',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  adminBadge: {
+    minHeight: 33,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    backgroundColor: '#EAF3FB',
+  },
+  adminBadgeText: {
+    color: '#1768A5',
+    fontSize: 10,
+    fontWeight: '700',
+    marginLeft: 6,
   },
   hero: {
     paddingHorizontal: 22,
@@ -277,6 +366,12 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
+  },
+  desktopHero: {
+    borderRadius: 26,
+    marginBottom: 4,
+    minHeight: 235,
+    justifyContent: 'center',
   },
   heroTop: {
     flexDirection: 'row',
@@ -311,6 +406,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 27,
     fontWeight: '800',
+  },
+  desktopTitle: {
+    fontSize: 34,
+    letterSpacing: -0.5,
   },
   subtitle: {
     color: '#D6E8F7',
@@ -357,6 +456,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
   },
+  desktopStatsRow: {
+    justifyContent: 'flex-start',
+    gap: 14,
+  },
   statCard: {
     width: '48.5%',
     minHeight: 143,
@@ -387,6 +490,11 @@ const styles = StyleSheet.create({
   menuGrid: {
     paddingHorizontal: 18,
   },
+  desktopMenuGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
   menuCard: {
     minHeight: 76,
     backgroundColor: '#FFFFFF',
@@ -398,6 +506,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 10,
+  },
+  desktopMenuCard: {
+    width: '48.8%',
   },
   menuIcon: {
     width: 45,
@@ -451,6 +562,28 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     marginTop: 3,
+  },
+  errorBanner: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 18,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFF0EE',
+  },
+  errorText: {
+    flex: 1,
+    color: '#A63D39',
+    fontSize: 11,
+    marginLeft: 8,
+  },
+  errorAction: {
+    color: '#1768A5',
+    fontSize: 11,
+    fontWeight: '700',
+    marginLeft: 10,
   },
 });
 

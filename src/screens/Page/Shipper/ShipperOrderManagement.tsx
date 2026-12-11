@@ -7,9 +7,13 @@ import {
   RefreshControl,
   Alert,
   Image,
-  ScrollView
+  ScrollView,
+  ActivityIndicator
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system/legacy';
 import { getBackendImageUrl } from '../../../config/api.config';
 import { getShipperOrders, updateOrderStatus } from "../../../services/shipper.service";
 
@@ -32,6 +36,9 @@ interface Order {
   };
   createdAt: string;
   description: string;
+  deliveryProof?: {
+    photoUrl?: string;
+  };
 }
 
 interface ShipperOrderManagementProps {
@@ -44,6 +51,7 @@ const ShipperOrderManagement = ({ embedded = false }: ShipperOrderManagementProp
   const [refreshing, setRefreshing] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [submittingProofOrderId, setSubmittingProofOrderId] = useState<number | null>(null);
 
   const getFullPhotoUrl = (photoUrl: string) => {
     return getBackendImageUrl(photoUrl);
@@ -70,19 +78,96 @@ const ShipperOrderManagement = ({ embedded = false }: ShipperOrderManagementProp
     setRefreshing(false);
   };
 
-  const handleUpdateOrderStatus = async (orderId: number, newStatus: string) => {
+  const handleUpdateOrderStatus = async (
+    orderId: number,
+    newStatus: string,
+    deliveryProofPhoto?: string
+  ) => {
     try {
-      await updateOrderStatus(orderId, newStatus);
-      setOrders(orders.map(order =>
+      if (deliveryProofPhoto) setSubmittingProofOrderId(orderId);
+      const response = await updateOrderStatus(orderId, newStatus, deliveryProofPhoto);
+      setOrders(currentOrders => currentOrders.map(order =>
         order.orderId === orderId
-          ? { ...order, status: newStatus }
+          ? {
+              ...order,
+              status: newStatus,
+              deliveryProof: response.order?.deliveryProof || order.deliveryProof
+            }
           : order
       ));
       Alert.alert('Thành công', 'Đã cập nhật trạng thái đơn hàng');
     } catch (error) {
       console.error('Error updating order status:', error);
-      Alert.alert('Lỗi', 'Không thể cập nhật trạng thái đơn hàng');
+      Alert.alert(
+        'Lỗi',
+        error instanceof Error ? error.message : 'Không thể cập nhật trạng thái đơn hàng'
+      );
+    } finally {
+      setSubmittingProofOrderId(null);
     }
+  };
+
+  const chooseDeliveryProof = async (orderId: number, source: 'camera' | 'library') => {
+    try {
+      const permission = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Cần cấp quyền',
+          source === 'camera'
+            ? 'Vui lòng cho phép ứng dụng sử dụng camera để chụp ảnh giao hàng.'
+            : 'Vui lòng cho phép ứng dụng truy cập thư viện ảnh.'
+        );
+        return;
+      }
+
+      const result = source === 'camera'
+        ? await ImagePicker.launchCameraAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 0.8
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 0.8
+          });
+      if (result.canceled || !result.assets[0]) return;
+
+      const { width, height, uri } = result.assets[0];
+      const resize = width >= height ? { width: 1200 } : { height: 1200 };
+      const compressed = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize }],
+        { compress: 0.65, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      const base64 = await FileSystem.readAsStringAsync(compressed.uri, {
+        encoding: FileSystem.EncodingType.Base64
+      });
+      if (!base64) {
+        Alert.alert('Lỗi', 'Không thể đọc ảnh đã chọn. Vui lòng thử lại.');
+        return;
+      }
+
+      await handleUpdateOrderStatus(orderId, 'Đã giao', `data:image/jpeg;base64,${base64}`);
+    } catch (error) {
+      console.error('Error preparing delivery proof:', error);
+      Alert.alert(
+        'Lỗi',
+        error instanceof Error ? error.message : 'Không thể chuẩn bị ảnh giao hàng'
+      );
+    }
+  };
+
+  const requestDeliveryProof = (orderId: number) => {
+    Alert.alert('Xác nhận giao hàng', 'Chụp ảnh hoặc chọn ảnh làm bằng chứng giao hàng.', [
+      { text: 'Chụp ảnh', onPress: () => void chooseDeliveryProof(orderId, 'camera') },
+      { text: 'Chọn ảnh', onPress: () => void chooseDeliveryProof(orderId, 'library') },
+      { text: 'Hủy', style: 'cancel' }
+    ]);
   };
 
   const getStatusColor = (status: string) => {
@@ -152,10 +237,15 @@ const ShipperOrderManagement = ({ embedded = false }: ShipperOrderManagementProp
         {item.status === 'Đang giao' && (
           <TouchableOpacity
             className="flex flex-row items-center bg-green-500 px-3 py-2 rounded-lg"
-            onPress={() => handleUpdateOrderStatus(item.orderId, 'Đã giao')}
+            disabled={submittingProofOrderId === item.orderId}
+            onPress={() => requestDeliveryProof(item.orderId)}
           >
-            <MaterialIcons name="check" size={20} color="#fff" />
-            <Text className="text-white font-semibold ml-1.5">Hoàn thành</Text>
+            {submittingProofOrderId === item.orderId ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <MaterialIcons name="check" size={20} color="#fff" />
+            )}
+            <Text className="text-white font-semibold ml-1.5">Giao xong + ảnh</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -238,6 +328,20 @@ const ShipperOrderManagement = ({ embedded = false }: ShipperOrderManagementProp
                           />
                       ))}
                     </ScrollView>
+                  </>
+                )}
+
+                {selectedOrder.deliveryProof?.photoUrl && (
+                  <>
+                    <Text className="text-lg font-semibold text-gray-800 mb-2">
+                      Ảnh xác nhận giao hàng:
+                    </Text>
+                    <Image
+                      source={{ uri: getFullPhotoUrl(selectedOrder.deliveryProof.photoUrl) }}
+                      style={{ width: '100%', height: 190 }}
+                      className="rounded-lg mb-4"
+                      resizeMode="cover"
+                    />
                   </>
                 )}
 

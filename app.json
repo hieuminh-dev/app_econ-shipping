@@ -6,7 +6,8 @@
     "orientation": "portrait",
     "platforms": [
       "android",
-      "ios"
+      "ios",
+      "web"
     ],
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -40,7 +41,8 @@
         {
           "locationWhenInUsePermission": "SFlash uses your location to show nearby addresses and help shippers navigate deliveries."
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "extra": {
       "eas": {

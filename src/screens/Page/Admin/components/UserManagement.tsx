@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Modal, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { User } from '../../../../services/admin.service';
 import { UserCard } from './UserCard';
@@ -33,6 +33,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   setModalVisible,
   setNewRole,
 }) => {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 960;
   const renderItem = ({ item }: { item: User }) => (
     <UserCard 
       item={item}
@@ -42,11 +44,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   );
 
   return (
-    <View className="flex-1 bg-gray-100 pt-10">
-      <View className="bg-blue-600 p-4 flex-row justify-between items-center">
-        <Text className="text-xl font-bold text-white">User Management</Text>
+    <View className="flex-1 bg-gray-50">
+      <View className="bg-white px-5 py-5 flex-row justify-between items-center border-b border-gray-100">
+        <View>
+          <Text className="text-2xl font-bold text-slate-800">Quản lý người dùng</Text>
+          <Text className="text-sm text-gray-500 mt-1">Tài khoản khách hàng, shipper và quản trị viên</Text>
+        </View>
         <TouchableOpacity className="p-1" onPress={onRefresh}>
-          <Ionicons name="refresh" size={24} color="white" />
+          <Ionicons name="refresh" size={22} color="#1768A5" />
         </TouchableOpacity>
       </View>
 
@@ -57,10 +62,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         </View>
       ) : (
         <FlatList
+          key={isDesktop ? 'desktop-users' : 'mobile-users'}
           data={users}
           renderItem={renderItem}
           keyExtractor={(item) => item.email}
-          contentContainerStyle={{ padding: 2.5 }}
+          numColumns={isDesktop ? 2 : 1}
+          contentContainerStyle={{ padding: 16, maxWidth: 1180, width: '100%', alignSelf: 'center' }}
           refreshing={refreshing}
           onRefresh={onRefresh}
           ListEmptyComponent={

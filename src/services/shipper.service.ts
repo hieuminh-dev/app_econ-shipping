@@ -41,7 +41,11 @@ export const getShipperOrders = async () => {
 };
 
 // Cập nhật trạng thái đơn hàng
-export const updateOrderStatus = async (orderId: number | string, status: string) => {
+export const updateOrderStatus = async (
+  orderId: number | string,
+  status: string,
+  deliveryProofPhoto?: string
+) => {
   try {
     const token = await getAuthToken();
     if (!token) {
@@ -50,7 +54,7 @@ export const updateOrderStatus = async (orderId: number | string, status: string
 
     const response = await axios.put(
       `${API_URL}/shipper/orders/${orderId}/status`,
-      { status },
+      { status, ...(deliveryProofPhoto ? { deliveryProofPhoto } : {}) },
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -117,8 +121,7 @@ export const updateShipperLocation = async (lat: number, long: number) => {
       `${API_URL}/shipper/location/current`,
       { 
         latitude: lat, 
-        longitude: long,
-        timestamp: new Date().toISOString()
+        longitude: long
       },
       {
         headers: {

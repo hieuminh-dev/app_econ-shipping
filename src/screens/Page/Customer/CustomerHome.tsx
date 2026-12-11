@@ -15,8 +15,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import AccountMenu from './components/AccountMenu';
 import { getCustomerInfo, CustomerInfo } from '../../../services/user.service';
+import { registerForPushNotifications } from '../../../services/notifications.service';
 import promoImage1 from '../../../assets/images/slide1.jpg';
 import promoImage2 from '../../../assets/images/slide2.jpg';
 import promoImage3 from '../../../assets/images/slide3.jpg';
@@ -25,13 +25,13 @@ import AvtCus from '../../../assets/images/AvtCus.jpg';
 const CustomerHome = () => {
   const navigation = useNavigation<any>();
   const { width } = useWindowDimensions();
-  const [accountMenuVisible, setAccountMenuVisible] = useState(false);
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const sliderRef = useRef<ScrollViewInstance | null>(null);
-  const slideWidth = width - 36;
+  const slideWidth = Math.max(0, width - 36);
+  const bannerHeight = Math.min(220, Math.max(165, slideWidth * 0.48));
   const slideGap = 12;
 
   const sliderImages = [
@@ -115,6 +115,12 @@ const CustomerHome = () => {
   }, [fetchCustomerInfo]);
 
   useEffect(() => {
+    void registerForPushNotifications('customer').catch((error) => {
+      console.error('Unable to register customer push notifications:', error);
+    });
+  }, []);
+
+  useEffect(() => {
     const intervalId = setInterval(() => {
       const nextIndex = (currentIndex + 1) % sliderImages.length;
       sliderRef.current?.scrollTo({
@@ -158,7 +164,7 @@ const CustomerHome = () => {
             accessibilityRole="button"
             accessibilityLabel="Mở tài khoản"
             style={styles.avatarButton}
-            onPress={() => setAccountMenuVisible(true)}
+            onPress={() => navigation.navigate('AccountProfile', { role: 'customer' })}
           >
             <Image source={AvtCus} style={styles.avatar} />
             <View style={styles.avatarStatus} />
@@ -195,24 +201,23 @@ const CustomerHome = () => {
                 key={item.id}
                 activeOpacity={0.92}
                 onPress={() => navigateTo('CreateOrder')}
-                style={[styles.slide, { width: slideWidth, marginRight: slideGap }]}
+                style={[styles.slide, { width: slideWidth, height: bannerHeight, marginRight: slideGap }]}
               >
-                <View style={styles.slideImage}>
-                  <Image
-                    source={item.image}
-                    resizeMode="cover"
-                    style={[StyleSheet.absoluteFill, styles.slideImageBorder]}
-                  />
-                  <LinearGradient
-                    colors={['rgba(10,32,55,0.04)', 'rgba(10,32,55,0.82)']}
-                    style={styles.slideGradient}
-                  >
+                <LinearGradient
+                  colors={['#2879B8', '#163B60']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.slideBackground}
+                />
+                <View style={styles.slideArtworkFrame}>
+                  <Image source={item.image} resizeMode="contain" style={styles.slideArtwork} />
+                </View>
+                <View style={styles.slideCopy}>
                     <View style={styles.slideTag}>
                       <Text style={styles.slideTagText}>SFLASH DELIVERY</Text>
                     </View>
-                    <Text style={styles.slideTitle}>{item.title}</Text>
-                    <Text style={styles.slideSubtitle}>{item.subtitle}</Text>
-                  </LinearGradient>
+                    <Text style={styles.slideTitle} numberOfLines={2}>{item.title}</Text>
+                    <Text style={styles.slideSubtitle} numberOfLines={2}>{item.subtitle}</Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -316,17 +321,13 @@ const CustomerHome = () => {
           <TouchableOpacity
             style={styles.bottomItem}
             accessibilityRole="button"
-            onPress={() => setAccountMenuVisible(true)}
+            onPress={() => navigation.navigate('AccountProfile', { role: 'customer' })}
           >
             <Ionicons name="person-circle-outline" size={21} color="#8795A4" />
             <Text style={styles.bottomLabel}>Tài khoản</Text>
           </TouchableOpacity>
         </View>
       </View>
-      <AccountMenu
-        visible={accountMenuVisible}
-        onClose={() => setAccountMenuVisible(false)}
-      />
     </SafeAreaView>
   );
 };
@@ -434,47 +435,60 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   slide: {
-    height: 174,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: 22,
     overflow: 'hidden',
-    backgroundColor: '#D9E5F0',
+    backgroundColor: '#1C4C75',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.7)',
+    elevation: 3,
   },
-  slideImage: {
+  slideBackground: {
+    ...StyleSheet.absoluteFill,
+  },
+  slideArtworkFrame: {
+    width: '48%',
+    height: '100%',
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slideArtwork: {
+    width: '100%',
+    height: '100%',
+  },
+  slideCopy: {
     flex: 1,
-    justifyContent: 'flex-end',
-  },
-  slideImageBorder: {
-    borderRadius: 22,
-  },
-  slideGradient: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    padding: 17,
-    borderRadius: 22,
+    justifyContent: 'center',
+    paddingRight: 15,
+    paddingVertical: 13,
   },
   slideTag: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.19)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderRadius: 20,
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 5,
-    marginBottom: 9,
+    marginBottom: 8,
   },
   slideTagText: {
     color: '#FFFFFF',
-    fontSize: 9,
+    fontSize: 8,
     fontWeight: '700',
     letterSpacing: 0.8,
   },
   slideTitle: {
     color: '#FFFFFF',
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: '800',
+    lineHeight: 21,
   },
   slideSubtitle: {
-    color: '#E5F0F9',
-    fontSize: 12,
-    marginTop: 4,
+    color: '#DCEBFA',
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 5,
   },
   indicators: {
     flexDirection: 'row',

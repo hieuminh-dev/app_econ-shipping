@@ -2,7 +2,11 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, StatusBar, Alert, 
 import React, { useState, useEffect } from 'react'
 import { useNavigation } from '@react-navigation/native'
 import * as ImagePicker from 'expo-image-picker'
+import * as Location from 'expo-location'
+import { Ionicons } from '@expo/vector-icons'
 import { createOrder } from '../../../../services/order.service'
+import { reverseGeocodeCustomerLocation } from '../../../../services/customerLocation.service'
+import AddressPickerModal from './AddressPickerModal'
 
 const CreateOrder = () => {
   const navigation = useNavigation<any>()
@@ -32,6 +36,8 @@ const CreateOrder = () => {
   const [recipientAddress, setRecipientAddress] = useState('')
   const [price, setPrice] = useState('')
   const [packagePhotos, setPackagePhotos] = useState<string[]>([])
+  const [resolvingSenderLocation, setResolvingSenderLocation] = useState(false)
+  const [addressPickerVisible, setAddressPickerVisible] = useState(false)
   // Validation state
   const [errors, setErrors] = useState({
     orderName: '',
@@ -46,6 +52,34 @@ const CreateOrder = () => {
 
   // State for loading indicator
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const useCurrentLocationForSender = async () => {
+    setResolvingSenderLocation(true)
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync()
+      if (permission.status !== 'granted') {
+        Alert.alert('Cần quyền vị trí', 'Cho phép SFlash truy cập vị trí để tự điền địa chỉ gửi.')
+        return
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      })
+      const result = await reverseGeocodeCustomerLocation({
+        lat: position.coords.latitude,
+        long: position.coords.longitude,
+      })
+      setSenderAddress(result.address)
+      setErrors(current => ({ ...current, senderAddress: '' }))
+    } catch (error) {
+      Alert.alert(
+        'Không lấy được địa chỉ',
+        error instanceof Error ? error.message : 'Vui lòng thử lại hoặc nhập địa chỉ thủ công.'
+      )
+    } finally {
+      setResolvingSenderLocation(false)
+    }
+  }
 
   // Handle form submission
   const handleSubmit = () => {
@@ -255,13 +289,29 @@ const CreateOrder = () => {
             {/* Sender Address */}
             <View>
               <Text className="text-gray-700 mb-1">Địa chỉ gửi <Text className="text-red-500">*</Text></Text>
-              <TextInput
-                className={`border ${errors.senderAddress ? 'border-red-500' : 'border-gray-300'} rounded-lg px-4 py-2`}
-                placeholder="Nhập địa chỉ gửi hàng"
-                value={senderAddress}
-                onChangeText={setSenderAddress}
-              />
+              <View className="flex-row items-center">
+                <TextInput
+                  className={`flex-1 border ${errors.senderAddress ? 'border-red-500' : 'border-gray-300'} rounded-lg px-3 py-2`}
+                  placeholder="Nhập địa chỉ gửi hàng"
+                  value={senderAddress}
+                  onChangeText={setSenderAddress}
+                  multiline
+                />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Dùng vị trí hiện tại làm địa chỉ gửi"
+                  className="items-center justify-center ml-2 px-2.5 py-2 rounded-lg bg-blue-50 border border-blue-100"
+                  onPress={() => void useCurrentLocationForSender()}
+                  disabled={resolvingSenderLocation}
+                >
+                  {resolvingSenderLocation
+                    ? <ActivityIndicator size="small" color="#1768A5" />
+                    : <Ionicons name="locate-outline" size={19} color="#1768A5" />}
+                  <Text className="text-blue-700 text-[10px] font-semibold mt-1">Vị trí</Text>
+                </TouchableOpacity>
+              </View>
               {errors.senderAddress ? <Text className="text-red-500 text-xs mt-1">{errors.senderAddress}</Text> : null}
+              <Text className="text-gray-500 text-xs mt-1">Có thể nhập tay hoặc điền nhanh bằng GPS của thiết bị.</Text>
             </View>
           </View>
 
@@ -298,13 +348,26 @@ const CreateOrder = () => {
             {/* Recipient Address */}
             <View>
               <Text className="text-gray-700 mb-1">Địa chỉ nhận <Text className="text-red-500">*</Text></Text>
-              <TextInput
-                className={`border ${errors.recipientAddress ? 'border-red-500' : 'border-gray-300'} rounded-lg px-4 py-2`}
-                placeholder="Nhập địa chỉ nhận hàng"
-                value={recipientAddress}
-                onChangeText={setRecipientAddress}
-              />
+              <View className="flex-row items-center">
+                <TextInput
+                  className={`flex-1 border ${errors.recipientAddress ? 'border-red-500' : 'border-gray-300'} rounded-lg px-3 py-2`}
+                  placeholder="Nhập địa chỉ nhận hàng"
+                  value={recipientAddress}
+                  onChangeText={setRecipientAddress}
+                  multiline
+                />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Chọn địa chỉ nhận trên bản đồ"
+                  className="items-center justify-center ml-2 px-2.5 py-2 rounded-lg bg-blue-50 border border-blue-100"
+                  onPress={() => setAddressPickerVisible(true)}
+                >
+                  <Ionicons name="map-outline" size={19} color="#1768A5" />
+                  <Text className="text-blue-700 text-[10px] font-semibold mt-1">Bản đồ</Text>
+                </TouchableOpacity>
+              </View>
               {errors.recipientAddress ? <Text className="text-red-500 text-xs mt-1">{errors.recipientAddress}</Text> : null}
+              <Text className="text-gray-500 text-xs mt-1">Tìm theo tên đường hoặc ghim đúng vị trí trên bản đồ.</Text>
             </View>
           </View>
 
@@ -432,6 +495,15 @@ const CreateOrder = () => {
           )}
         </TouchableOpacity>
       </View>
+      <AddressPickerModal
+        visible={addressPickerVisible}
+        initialAddress={recipientAddress}
+        onClose={() => setAddressPickerVisible(false)}
+        onSelect={(address) => {
+          setRecipientAddress(address)
+          setErrors(current => ({ ...current, recipientAddress: '' }))
+        }}
+      />
     </View>
   )
 }

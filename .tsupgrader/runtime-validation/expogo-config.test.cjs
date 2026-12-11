@@ -6,8 +6,8 @@ const appConfigFactory = require('../../app.config.js');
 const appConfig = JSON.parse(readFileSync('app.json', 'utf8')).expo;
 const packageConfig = JSON.parse(readFileSync('package.json', 'utf8'));
 
-test('Expo Go is configured for Android and iOS', () => {
-  assert.deepEqual(appConfig.platforms, ['android', 'ios']);
+test('Expo supports native apps and the responsive web admin', () => {
+  assert.deepEqual(appConfig.platforms, ['android', 'ios', 'web']);
   assert.ok(appConfig.android.package);
   assert.ok(appConfig.ios.bundleIdentifier);
 });
@@ -39,6 +39,11 @@ test('dynamic Expo config exposes the configured API origin', () => {
     if (previousLegacyUrl === undefined) delete process.env.API_URL_API;
     else process.env.API_URL_API = previousLegacyUrl;
   }
+});
+
+test('dynamic Expo config registers the Expo status bar plugin', () => {
+  const resolvedConfig = appConfigFactory({ config: appConfig });
+  assert.ok(resolvedConfig.plugins.includes('expo-status-bar'));
 });
 
 test('location uses Expo Go compatible native modules', () => {

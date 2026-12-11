@@ -4,6 +4,21 @@ import { API_BASE_URL } from '../config/api.config';
 
 const API_URL = `${API_BASE_URL}/admin`;
 
+const getApiErrorDetails = (error: unknown) => {
+  if (!axios.isAxiosError<{ error?: unknown; requestId?: unknown }>(error)) {
+    return {
+      message: error instanceof Error ? error.message : undefined,
+      requestId: undefined
+    };
+  }
+  const responseError = error.response?.data?.error;
+  const requestId = error.response?.data?.requestId;
+  return {
+    message: typeof responseError === 'string' ? responseError : error.message,
+    requestId: typeof requestId === 'string' ? requestId : undefined
+  };
+};
+
 // Interface cho order
 export interface Order {
   orderId: number | string;
@@ -22,6 +37,11 @@ export interface Order {
     phone: string;
     address: string;
   };
+  deliveryProof?: {
+    photoUrl?: string;
+    capturedAt?: string;
+    shipperId?: number | string;
+  };
 }
 
 // Interface cho user
@@ -29,6 +49,8 @@ export interface User {
   idUser: number;
   userName: string;
   email: string;
+  phone?: string;
+  address?: string;
   role: string;
   status: string;
   createdAt: string;
@@ -39,6 +61,76 @@ export interface User {
 export interface DashboardStats {
   totalUsers: number;
   pendingOrders: number;
+}
+
+export interface SlaDashboard {
+  slaHours: number;
+  generatedAt: string;
+  metrics: {
+    totalOrders: number;
+    eligibleOrders: number;
+    deliveredOrders: number;
+    deliverySuccessRatePercent: number | null;
+    measurableDeliveredOrders: number;
+    deliveredOnTime: number;
+    deliveredLate: number;
+    onTimeRatePercent: number | null;
+    overdueOpenOrders: number;
+    atRiskOpenOrders: number;
+  };
+  hotspots: Array<{
+    area: string;
+    openOrders: number;
+    overdueOrders: number;
+    atRiskOrders: number;
+    riskRatePercent: number;
+  }>;
+  busiestAreas: Array<{
+    area: string;
+    openOrders: number;
+    overdueOrders: number;
+    atRiskOrders: number;
+    riskRatePercent: number;
+  }>;
+  atRiskOrders: Array<{
+    orderId: string;
+    status: string;
+    deliveryArea: string;
+    expectedDeliveryAt: string | null;
+    riskLevel: string;
+    riskReason: string | null;
+    hoursRemaining: number | null;
+    elapsedSlaPercent: number | null;
+    riskFactors: string[];
+    statusAgeHours: number | null;
+    canEstimateRoute: boolean;
+    shipperLocationUpdatedAt: string | number | null;
+  }>;
+}
+
+export interface AdminCopilotEvidence {
+  label: string;
+  value: string;
+  referenceIds: string[];
+}
+
+export interface AdminCopilotResponse {
+  answer: string;
+  requestId: string;
+  intent?: string;
+  generatedAt?: string;
+  ordersAnalyzed?: number;
+  source?: 'verified_order_metrics' | 'gemini_summary';
+  evidence?: AdminCopilotEvidence[];
+}
+
+export interface AdminRouteEstimate {
+  routes: Array<{
+    estimatedArrival: string;
+    durationSeconds: number;
+    distanceMeters: number;
+    recommended: boolean;
+  }>;
 }
 
 // User Management APIs
@@ -128,7 +220,7 @@ export const deleteUser = async (email: string) => {
 };
 
 // Order Management APIs
-export const getAdminOrders = async () => {
+export const getAdminOrders = async (): Promise<Order[]> => {
   try {
     const token = await AsyncStorage.getItem('userToken');
     if (!token) {
@@ -150,6 +242,54 @@ export const getAdminOrders = async () => {
   } catch (error: any) {
     console.error('❌ Error getting orders:', error);
     throw new Error(error.response?.data?.error || error.message || 'Failed to get orders');
+  }
+};
+
+export const getAdminSlaDashboard = async (): Promise<SlaDashboard> => {
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) throw new Error('You are not logged in');
+
+    const response = await axios.get(`${API_URL}/insights/sla`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return response.data;
+  } catch (error: unknown) {
+    const details = getApiErrorDetails(error);
+    throw new Error(details.message || 'Không thể tải thống kê SLA');
+  }
+};
+
+export const getAdminOrderRouteEstimate = async (
+  orderId: number | string
+): Promise<AdminRouteEstimate> => {
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) throw new Error('You are not logged in');
+
+    const response = await axios.get(`${API_URL}/orders/${encodeURIComponent(orderId)}/estimate`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return response.data;
+  } catch (error: unknown) {
+    const details = getApiErrorDetails(error);
+    throw new Error(details.message || 'Không thể tính ETA tuyến đường');
+  }
+};
+
+export const askAdminCopilot = async (question: string): Promise<AdminCopilotResponse> => {
+  try {
+    const token = await AsyncStorage.getItem('userToken');
+    if (!token) throw new Error('You are not logged in');
+
+    const response = await axios.post(`${API_URL}/copilot/query`, { question }, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return response.data;
+  } catch (error: unknown) {
+    const details = getApiErrorDetails(error);
+    const message = details.message || 'Admin Copilot chưa thể trả lời.';
+    throw new Error(details.requestId ? `${message} (Mã hỗ trợ: ${details.requestId})` : message);
   }
 };
 

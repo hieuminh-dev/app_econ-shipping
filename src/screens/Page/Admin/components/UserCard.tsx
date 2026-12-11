@@ -15,6 +15,20 @@ export const UserCard: React.FC<UserCardProps> = ({ item, onEdit, onDelete }) =>
       <View className="flex-1">
         <Text className="text-lg font-bold mb-1">{item.userName}</Text>
         <Text className="text-sm text-gray-500 mb-1">{item.email}</Text>
+        <View className="flex-row items-center mt-1">
+          <Ionicons name="call-outline" size={14} color="#7B8B9A" />
+          <Text className="text-xs text-gray-500 ml-1.5" numberOfLines={1}>
+            {item.phone || 'Chưa cập nhật số điện thoại'}
+          </Text>
+        </View>
+        {item.address ? (
+          <View className="flex-row items-center mt-1">
+            <Ionicons name="location-outline" size={14} color="#7B8B9A" />
+            <Text className="text-xs text-gray-500 ml-1.5 flex-1" numberOfLines={1}>
+              {item.address}
+            </Text>
+          </View>
+        ) : null}
         <View className="flex-row items-center">
           <Text className={`text-xs py-0.5 px-2 rounded-full font-bold ${
             item.role === 'admin' ? 'bg-red-100 text-red-700' :

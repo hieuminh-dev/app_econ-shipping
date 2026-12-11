@@ -17,6 +17,7 @@ import LocationSearch from '../screens/Page/Shipper/LocationSearch';
 import Statistics from '../screens/Page/Customer/components/Statistics';
 import Support from '../screens/Page/Customer/components/Support';
 import OrderAssistant from '../screens/Page/Customer/components/OrderAssistant';
+import AccountProfile from '../screens/Page/AccountProfile';
 const Stack = createNativeStackNavigator();
 
 export default function AppNavigator() {
@@ -101,6 +102,11 @@ export default function AppNavigator() {
         <Stack.Screen
           name='OrderAssistant'
           component={OrderAssistant}
+          options={{headerShown:false}}
+        />
+        <Stack.Screen
+          name='AccountProfile'
+          component={AccountProfile}
           options={{headerShown:false}}
         />
       </Stack.Navigator>

@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Linking,
   Platform
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -39,6 +40,12 @@ const StyledText = styled(Text);
 const StyledSafeAreaView = styled(SafeAreaView);
 const StyledTouchableOpacity = styled(TouchableOpacity);
 const StyledTextInput = styled(TextInput);
+
+const openOpenStreetMapAttribution = () => {
+  Linking.openURL('https://www.openstreetmap.org/copyright').catch((error) => {
+    console.error('Unable to open OpenStreetMap attribution:', error);
+  });
+};
 
 const LocationSearch = () => {
   const [address, setAddress] = useState('');
@@ -550,6 +557,15 @@ const LocationSearch = () => {
               ))
           }
         </MapView>
+
+        <StyledTouchableOpacity
+          accessibilityRole="link"
+          accessibilityLabel="OpenStreetMap copyright and attribution"
+          className="absolute top-2 right-2 bg-white/90 rounded px-2 py-1"
+          onPress={openOpenStreetMapAttribution}
+        >
+          <StyledText className="text-[10px] text-gray-700">© OpenStreetMap contributors</StyledText>
+        </StyledTouchableOpacity>
         
         {location && (
           <StyledView className="absolute bottom-0 left-0 right-0 bg-white rounded-lg p-4 mx-4 my-4 shadow-md">

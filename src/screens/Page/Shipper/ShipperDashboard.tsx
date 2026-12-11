@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Image,
@@ -14,11 +14,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
-import { getShipperOrders } from '../../../services/shipper.service';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { getShipperOrders, updateShipperLocation } from '../../../services/shipper.service';
 import { getShipperInfo, ShipperInfo } from '../../../services/user.service';
 import { reverseGeoCode } from '../../../services/geocoding.service';
+import { registerForPushNotifications } from '../../../services/notifications.service';
 import ShipperOrderManagement from './ShipperOrderManagement';
-import ShipperMenu from './ShipperMenu';
 import avatar from '../../../assets/images/avatar.jpg';
 
 interface Order {
@@ -41,47 +42,102 @@ interface Order {
 }
 
 const ShipperDashboard = () => {
+  const navigation = useNavigation<any>();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [menuVisible, setMenuVisible] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
+  const [locationSyncError, setLocationSyncError] = useState<string | null>(null);
   const [shipperInfo, setShipperInfo] = useState<ShipperInfo | null>(null);
 
   useEffect(() => {
     loadOrders();
     loadShipperInfo();
+    void registerForPushNotifications('shipper').catch((error) => {
+      console.error('Unable to register shipper push notifications:', error);
+    });
   }, []);
 
-  useEffect(() => {
-    let isMounted = true;
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
+      let locationSubscription: Location.LocationSubscription | null = null;
+      let syncInProgress = false;
 
-    const loadCurrentLocation = async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') return;
-
-        const position = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        const result = await reverseGeoCode({
-          lat: position.coords.latitude,
-          long: position.coords.longitude,
-        });
-
-        if (isMounted && result) {
-          setCurrentLocation(result.address);
+      const syncLocation = async (latitude: number, longitude: number) => {
+        if (syncInProgress || !isMounted) return;
+        syncInProgress = true;
+        try {
+          await updateShipperLocation(latitude, longitude);
+          if (isMounted) setLocationSyncError(null);
+        } catch (error) {
+          console.error('Error syncing shipper location:', error);
+          if (isMounted) {
+            setLocationSyncError(
+              error instanceof Error ? error.message : 'Không thể cập nhật vị trí shipper'
+            );
+          }
+        } finally {
+          syncInProgress = false;
         }
-      } catch (error) {
-        console.error('Error getting current location:', error);
-      }
-    };
+      };
 
-    loadCurrentLocation();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+      const startLocationUpdates = async () => {
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (status !== 'granted') {
+            if (isMounted) setLocationSyncError('Cấp quyền vị trí để cập nhật đơn đang giao');
+            return;
+          }
+
+          const position = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          void syncLocation(position.coords.latitude, position.coords.longitude);
+          void reverseGeoCode({
+            lat: position.coords.latitude,
+            long: position.coords.longitude,
+          }).then((result) => {
+            if (isMounted && result) setCurrentLocation(result.address);
+          }).catch((error) => {
+            console.error('Error resolving shipper dashboard location:', error);
+          });
+
+          const subscription = await Location.watchPositionAsync(
+            {
+              accuracy: Location.Accuracy.Balanced,
+              distanceInterval: 25,
+              timeInterval: 30000,
+            },
+            (nextPosition) => {
+              void syncLocation(
+                nextPosition.coords.latitude,
+                nextPosition.coords.longitude
+              );
+            }
+          );
+          if (isMounted) {
+            locationSubscription = subscription;
+          } else {
+            subscription.remove();
+          }
+        } catch (error) {
+          console.error('Error getting current location:', error);
+          if (isMounted) {
+            setLocationSyncError(
+              error instanceof Error ? error.message : 'Không thể lấy vị trí hiện tại'
+            );
+          }
+        }
+      };
+
+      void startLocationUpdates();
+      return () => {
+        isMounted = false;
+        locationSubscription?.remove();
+      };
+    }, [])
+  );
 
   const loadOrders = async () => {
     try {
@@ -178,11 +234,11 @@ const ShipperDashboard = () => {
         </View>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Mở menu tài khoản"
+          accessibilityLabel="Mở tài khoản"
           style={styles.menuButton}
-          onPress={() => setMenuVisible(true)}
+          onPress={() => navigation.navigate('AccountProfile', { role: 'shipper' })}
         >
-          <MaterialIcons name="menu" size={24} color="#183B5B" />
+          <MaterialIcons name="person-outline" size={24} color="#183B5B" />
         </TouchableOpacity>
       </View>
 
@@ -213,7 +269,7 @@ const ShipperDashboard = () => {
           <View style={styles.locationRow}>
             <MaterialIcons name="place" size={19} color="#C9E6FF" />
             <Text style={styles.locationText} numberOfLines={2}>
-              {currentLocation || 'Chưa có thông tin vị trí hiện tại'}
+              {locationSyncError || currentLocation || 'Đang lấy vị trí hiện tại...'}
             </Text>
           </View>
           <View style={styles.earningsDivider} />
@@ -264,7 +320,6 @@ const ShipperDashboard = () => {
         <ShipperOrderManagement embedded />
       </ScrollView>
 
-      <ShipperMenu visible={menuVisible} onClose={() => setMenuVisible(false)} />
     </SafeAreaView>
   );
 };

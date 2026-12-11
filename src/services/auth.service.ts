@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { setAuthToken, checkAsyncStorage, removeAuthToken } from '../config/auth.config'; // Import setAuthToken, checkAsyncStorage và removeAuthToken
 import { API_BASE_URL } from '../config/api.config';
+import { unregisterPushNotifications } from './notifications.service';
 const API_URL = API_BASE_URL;
 
 interface RegisterData {
@@ -84,6 +85,11 @@ export const login = async (username: string, password: string) => {
 
 export const logout = async () => {
   try {
+    try {
+      await unregisterPushNotifications();
+    } catch (error) {
+      console.error('Unable to unregister push notifications during logout:', error);
+    }
     await removeAuthToken();
     console.log('✅ Logout Success: Token đã được xóa');
     return true;

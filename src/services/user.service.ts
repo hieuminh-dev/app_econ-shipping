@@ -20,6 +20,57 @@ export interface ShipperInfo {
   totalOrders: number;
 }
 
+export interface AccountProfile {
+  userName: string;
+  email: string;
+  phone: string;
+  address: string;
+  role: 'customer' | 'shipper';
+  status?: string;
+}
+
+export interface AccountProfileInput {
+  userName: string;
+  phone: string;
+  address: string;
+}
+
+const requestProfile = async (
+  role: AccountProfile['role'],
+  method: 'get' | 'put',
+  profile?: AccountProfileInput
+): Promise<AccountProfile> => {
+  const token = await getAuthToken();
+  if (!token) {
+    throw new Error('Vui lòng đăng nhập để quản lý thông tin tài khoản');
+  }
+
+  try {
+    const response = await axios({
+      method,
+      url: `${API_URL}/user/${role}/profile`,
+      headers: { Authorization: `Bearer ${token}` },
+      data: profile,
+    });
+    return response.data.profile;
+  } catch (error: unknown) {
+    const message = axios.isAxiosError(error)
+      ? error.response?.data?.error || error.message
+      : error instanceof Error
+        ? error.message
+        : 'Không thể cập nhật thông tin tài khoản';
+    throw new Error(message);
+  }
+};
+
+export const getAccountProfile = (role: AccountProfile['role']) =>
+  requestProfile(role, 'get');
+
+export const updateAccountProfile = (
+  role: AccountProfile['role'],
+  profile: AccountProfileInput
+) => requestProfile(role, 'put', profile);
+
 // Lấy thông tin Customer
 export const getCustomerInfo = async (): Promise<CustomerInfo> => {
   try {
