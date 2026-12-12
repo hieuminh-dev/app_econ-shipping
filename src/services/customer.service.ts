@@ -29,14 +29,26 @@ interface Order {
     phone: string;
     address: string;
   };
+  shipperId?: number | string;
+  shipperName?: string;
+  shipperPhone?: string;
+  shipper?: {
+    name: string;
+    phone: string;
+  } | null;
   createdAt?: string;
   description?: string;
-  shipperId?: number | string;
   shipperLocation?: ShipperLocation;
   deliveryProof?: {
     photoUrl?: string;
     capturedAt?: string;
+    location?: {
+      latitude: number;
+      longitude: number;
+      distanceFromRecipientMeters?: number;
+    };
   };
+  deliveryOtp?: string | null;
 }
 
 const normalizeShipperLocation = (location?: {
@@ -113,6 +125,10 @@ export const getCustomerOrders = async (): Promise<Order[]> => {
         phone: order.recipient?.phone || '',
         address: order.recipient?.address || ''
       },
+      shipperId: order.shipperId,
+      shipperName: order.shipperName,
+      shipperPhone: order.shipperPhone,
+      shipper: order.shipper,
       createdAt: order.createdAt,
       description: order.description,
       shipperLocation: normalizeShipperLocation(order.shipperLocation)
@@ -265,8 +281,12 @@ export const getCustomerOrderDetails = async (orderId: number | string): Promise
       createdAt: orderData.createdAt,
       description: orderData.description,
       shipperId: orderData.shipperId,
+      shipperName: orderData.shipperName,
+      shipperPhone: orderData.shipperPhone,
+      shipper: orderData.shipper,
       shipperLocation: normalizeShipperLocation(orderData.shipperLocation),
-      deliveryProof: orderData.deliveryProof
+      deliveryProof: orderData.deliveryProof,
+      deliveryOtp: orderData.deliveryOtp ?? null
     };
 
     console.log('✅ Get Customer Order Details Success:', {

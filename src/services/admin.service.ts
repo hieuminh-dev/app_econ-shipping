@@ -37,10 +37,20 @@ export interface Order {
     phone: string;
     address: string;
   };
+  shipperId?: number | string;
+  shipperName?: string;
+  shipperPhone?: string;
   deliveryProof?: {
+    type?: string;
     photoUrl?: string;
     capturedAt?: string;
+    otpVerifiedAt?: string;
     shipperId?: number | string;
+    location?: {
+      latitude: number;
+      longitude: number;
+      distanceFromRecipientMeters?: number;
+    };
   };
 }
 

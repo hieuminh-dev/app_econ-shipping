@@ -11,6 +11,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { getBackendImageUrl } from '../../../config/api.config';
 import {
   assignShipper,
@@ -71,6 +73,8 @@ const AdminOrdersWeb = () => {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [pendingCancel, setPendingCancel] = useState<Order | null>(null);
   const [availableShippers, setAvailableShippers] = useState<User[]>([]);
+  const [adminUsers, setAdminUsers] = useState<User[]>([]);
+  const [shipperUsersLoading, setShipperUsersLoading] = useState(true);
   const [shipperOrder, setShipperOrder] = useState<Order | null>(null);
   const [loadingShippers, setLoadingShippers] = useState(false);
   const [error, setError] = useState('');
@@ -129,6 +133,24 @@ const AdminOrdersWeb = () => {
       }
     };
   }, [loadOrders]);
+
+  useEffect(() => {
+    let active = true;
+    getAllUsers()
+      .then((users) => {
+        if (active) setAdminUsers(users);
+      })
+      .catch((loadError) => {
+        console.error('Unable to load admin user details for orders:', loadError);
+      })
+      .finally(() => {
+        if (active) setShipperUsersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const counts = useMemo(() => {
     const result: Record<OrderFilter, number> = {
@@ -189,6 +211,7 @@ const AdminOrdersWeb = () => {
     setShipperOrder(order);
     try {
       const users = await getAllUsers();
+      setAdminUsers(users);
       setAvailableShippers(users.filter((user: User) => user.role === 'shipper'));
     } catch (actionError) {
       setShipperOrder(null);
@@ -227,7 +250,14 @@ const AdminOrdersWeb = () => {
           </View>
           <View style={[styles.statusBadge, { backgroundColor: palette.background }]}>
             <View style={[styles.statusDot, { backgroundColor: palette.foreground }]} />
-            <Text style={[styles.statusText, { color: palette.foreground }]}>{order.status || 'Chưa rõ'}</Text>
+            <Text
+              style={[styles.statusText, { color: palette.foreground }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              {order.status || 'Chưa rõ'}
+            </Text>
           </View>
         </View>
 
@@ -271,11 +301,12 @@ const AdminOrdersWeb = () => {
   };
 
   return (
-    <View style={styles.page}>
-      <View style={styles.pageHeader}>
+    <SafeAreaView style={styles.page} edges={['top']}>
+      <StatusBar style="dark" />
+      <View style={[styles.pageHeader, !isDesktop && styles.mobilePageHeader]}>
         <View style={styles.headingCopy}>
           <Text style={styles.eyebrow}>ĐIỀU PHỐI VẬN CHUYỂN</Text>
-          <Text style={styles.pageTitle}>Quản lý đơn hàng</Text>
+          <Text style={[styles.pageTitle, !isDesktop && styles.mobilePageTitle]}>Quản lý đơn hàng</Text>
           <Text style={styles.pageSubtitle}>Duyệt đơn, phân công shipper và tự động đồng bộ danh sách mỗi 10 giây.</Text>
         </View>
         <TouchableOpacity
@@ -289,8 +320,8 @@ const AdminOrdersWeb = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.summaryCard}>
+      <ScrollView contentContainerStyle={[styles.content, !isDesktop && styles.mobileContent]} showsVerticalScrollIndicator={false}>
+        <View style={[styles.summaryCard, !isDesktop && styles.mobileSummaryCard]}>
           <View style={styles.summaryIcon}>
             <Ionicons name="file-tray-stacked-outline" size={21} color="#1768A5" />
           </View>
@@ -298,16 +329,16 @@ const AdminOrdersWeb = () => {
             <Text style={styles.summaryLabel}>Tổng đơn hàng</Text>
             <Text style={styles.summaryCount}>{counts.all}</Text>
           </View>
-          <View style={styles.summarySeparator} />
-          <View style={styles.summaryState}>
+          {isDesktop && <View style={styles.summarySeparator} />}
+          <View style={[styles.summaryState, !isDesktop && styles.mobileSummaryState]}>
             <View style={[styles.stateDot, { backgroundColor: '#D99535' }]} />
             <Text style={styles.summaryStateText}>{counts.pending} chờ xác nhận</Text>
           </View>
-          <View style={styles.summaryState}>
+          <View style={[styles.summaryState, !isDesktop && styles.mobileSummaryState]}>
             <View style={[styles.stateDot, { backgroundColor: '#7365C7' }]} />
             <Text style={styles.summaryStateText}>{counts.shipping} đang giao</Text>
           </View>
-          <View style={styles.summaryState}>
+          <View style={[styles.summaryState, !isDesktop && styles.mobileSummaryState]}>
             <View style={[styles.stateDot, { backgroundColor: '#21A77B' }]} />
             <Text style={styles.summaryStateText}>{counts.delivered} đã giao</Text>
           </View>
@@ -417,6 +448,33 @@ const AdminOrdersWeb = () => {
                   </View>
                 </View>
 
+                {(() => {
+                  const assignedShipper = adminUsers.find(
+                    (user) => String(user.idUser) === String(selectedOrder.shipperId)
+                  );
+                  const shipperName = selectedOrder.shipperName || assignedShipper?.userName;
+                  const shipperPhone = selectedOrder.shipperPhone || assignedShipper?.phone;
+                  return (
+                    <View style={styles.peopleGrid}>
+                      <View style={styles.personCard}>
+                        <Text style={styles.personHeading}>SHIPPER PHỤ TRÁCH</Text>
+                        <Text style={styles.personName}>
+                          {selectedOrder.shipperId
+                            ? shipperName || (shipperUsersLoading ? 'Đang tải thông tin...' : 'Chưa có thông tin')
+                            : 'Chưa phân công'}
+                        </Text>
+                        {selectedOrder.shipperId ? (
+                          <Text style={styles.personInfo}>
+                            {shipperPhone || (shipperUsersLoading ? 'Đang tải số điện thoại...' : 'Chưa cập nhật số điện thoại')}
+                          </Text>
+                        ) : (
+                          <Text style={styles.personInfo}>Đơn hàng chưa được giao cho shipper.</Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })()}
+
                 {selectedOrder.packagePhotos?.length ? (
                   <View style={styles.photoSection}>
                     <Text style={styles.detailSectionTitle}>Ảnh kiện hàng</Text>
@@ -443,6 +501,14 @@ const AdminOrdersWeb = () => {
                     {selectedOrder.deliveryProof.capturedAt ? (
                       <Text style={styles.proofTimestamp}>
                         Ghi nhận lúc {new Date(selectedOrder.deliveryProof.capturedAt).toLocaleString('vi-VN')}
+                      </Text>
+                    ) : null}
+                    {selectedOrder.deliveryProof.location ? (
+                      <Text style={styles.proofTimestamp}>
+                        GPS đã xác minh
+                        {Number.isFinite(Number(selectedOrder.deliveryProof.location.distanceFromRecipientMeters))
+                          ? ` · cách địa chỉ nhận ${Math.round(Number(selectedOrder.deliveryProof.location.distanceFromRecipientMeters))} m`
+                          : ''}
                       </Text>
                     ) : null}
                   </View>
@@ -525,7 +591,7 @@ const AdminOrdersWeb = () => {
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -545,6 +611,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E8EEF4',
   },
+  mobilePageHeader: {
+    minHeight: 96,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   headingCopy: { flex: 1 },
   eyebrow: {
     color: '#5082A8',
@@ -558,6 +629,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 5,
   },
+  mobilePageTitle: { fontSize: 20 },
   pageSubtitle: {
     color: '#8291A1',
     fontSize: 12,
@@ -587,6 +659,11 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 28,
   },
+  mobileContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
   summaryCard: {
     minHeight: 82,
     flexDirection: 'row',
@@ -598,6 +675,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E7EDF3',
     marginBottom: 16,
+  },
+  mobileSummaryCard: {
+    flexWrap: 'wrap',
+    justifyContent: 'flex-start',
+    gap: 9,
+    paddingHorizontal: 13,
   },
   summaryIcon: {
     width: 43,
@@ -620,6 +703,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginRight: 19,
+  },
+  mobileSummaryState: {
+    flex: 1,
+    minWidth: '40%',
+    marginRight: 0,
   },
   stateDot: { width: 7, height: 7, borderRadius: 4, marginRight: 7 },
   summaryStateText: { color: '#718395', fontSize: 10 },

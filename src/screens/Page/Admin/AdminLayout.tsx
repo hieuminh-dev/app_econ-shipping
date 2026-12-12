@@ -4,8 +4,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AdminMenu from './AdminMenu';
 import AdminDashboard from './AdminDashboard';
-import AdminOrders from './AdminOrders';
-import AdminReports from './AdminReports';
 import AdminOrdersWeb from './AdminOrdersWeb';
 import AdminReportsWeb from './AdminReportsWeb';
 
@@ -14,8 +12,6 @@ const Tab = createBottomTabNavigator();
 const AdminLayout = () => {
   const { width } = useWindowDimensions();
   const isDesktopWeb = Platform.OS === 'web' && width >= 960;
-  const OrdersScreen = Platform.OS === 'web' ? AdminOrdersWeb : AdminOrders;
-  const ReportsScreen = Platform.OS === 'web' ? AdminReportsWeb : AdminReports;
 
   return (
     <Tab.Navigator
@@ -69,14 +65,14 @@ const AdminLayout = () => {
       />
       <Tab.Screen 
         name="Orders" 
-        component={OrdersScreen}
+        component={AdminOrdersWeb}
         options={{
           title: 'Đơn hàng',
         }}
       />
       <Tab.Screen 
         name="Reports" 
-        component={ReportsScreen}
+        component={AdminReportsWeb}
         options={{
           title: 'Thống kê'
         }}

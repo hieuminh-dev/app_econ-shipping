@@ -8,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,6 +21,7 @@ import { getShipperInfo, ShipperInfo } from '../../../services/user.service';
 import { reverseGeoCode } from '../../../services/geocoding.service';
 import { registerForPushNotifications } from '../../../services/notifications.service';
 import ShipperOrderManagement from './ShipperOrderManagement';
+import ShipperSmartShift from './ShipperSmartShift';
 import avatar from '../../../assets/images/avatar.jpg';
 
 interface Order {
@@ -42,6 +44,8 @@ interface Order {
 }
 
 const ShipperDashboard = () => {
+  const { width } = useWindowDimensions();
+  const compactLayout = width < 400;
   const navigation = useNavigation<any>();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +53,9 @@ const ShipperDashboard = () => {
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
   const [locationSyncError, setLocationSyncError] = useState<string | null>(null);
   const [shipperInfo, setShipperInfo] = useState<ShipperInfo | null>(null);
+  const [currentCoordinates, setCurrentCoordinates] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [smartShiftVisible, setSmartShiftVisible] = useState(false);
+  const [smartShiftOrigin, setSmartShiftOrigin] = useState<{ latitude: number; longitude: number } | null>(null);
 
   useEffect(() => {
     loadOrders();
@@ -93,6 +100,12 @@ const ShipperDashboard = () => {
           const position = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.Balanced,
           });
+          if (isMounted) {
+            setCurrentCoordinates({
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            });
+          }
           void syncLocation(position.coords.latitude, position.coords.longitude);
           void reverseGeoCode({
             lat: position.coords.latitude,
@@ -110,6 +123,12 @@ const ShipperDashboard = () => {
               timeInterval: 30000,
             },
             (nextPosition) => {
+              if (isMounted) {
+                setCurrentCoordinates({
+                  latitude: nextPosition.coords.latitude,
+                  longitude: nextPosition.coords.longitude,
+                });
+              }
               void syncLocation(
                 nextPosition.coords.latitude,
                 nextPosition.coords.longitude
@@ -256,14 +275,18 @@ const ShipperDashboard = () => {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-          <View style={styles.heroTop}>
-            <View>
+          <View style={[styles.heroTop, compactLayout && styles.heroTopCompact]}>
+            <View style={[styles.heroTitleBlock, compactLayout && styles.heroTitleBlockCompact]}>
               <Text style={styles.heroEyebrow}>BẢNG ĐIỀU KHIỂN</Text>
-              <Text style={styles.heroTitle}>Sẵn sàng giao hàng</Text>
+              <Text style={styles.heroTitle} numberOfLines={2}>
+                Sẵn sàng giao hàng
+              </Text>
             </View>
-            <View style={styles.statusBadge}>
+            <View style={[styles.statusBadge, compactLayout && styles.statusBadgeCompact]}>
               <View style={styles.statusDot} />
-              <Text style={styles.statusText}>Đang hoạt động</Text>
+              <Text style={styles.statusText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                Đang hoạt động
+              </Text>
             </View>
           </View>
           <View style={styles.locationRow}>
@@ -285,6 +308,28 @@ const ShipperDashboard = () => {
             </View>
           </View>
         </LinearGradient>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.smartShiftCard}
+          onPress={() => {
+            setSmartShiftOrigin(currentCoordinates);
+            setSmartShiftVisible(true);
+          }}
+        >
+          <View style={styles.smartShiftIcon}>
+            <MaterialIcons name="route" size={23} color="#1768A5" />
+          </View>
+          <View style={styles.smartShiftCopy}>
+            <Text style={styles.smartShiftTitle}>Ca giao hàng thông minh</Text>
+            <Text style={styles.smartShiftDescription}>
+              Xem tuyến, ETA và ưu tiên đơn cần giao trước
+            </Text>
+          </View>
+          <View style={styles.smartShiftArrow}>
+            <MaterialIcons name="arrow-forward" size={19} color="#1768A5" />
+          </View>
+        </TouchableOpacity>
 
         <View style={styles.sectionHeading}>
           <View>
@@ -320,6 +365,11 @@ const ShipperDashboard = () => {
         <ShipperOrderManagement embedded />
       </ScrollView>
 
+      <ShipperSmartShift
+        visible={smartShiftVisible}
+        origin={smartShiftOrigin}
+        onClose={() => setSmartShiftVisible(false)}
+      />
     </SafeAreaView>
   );
 };
@@ -397,6 +447,18 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
+  heroTopCompact: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+  },
+  heroTitleBlock: {
+    flex: 1,
+    minWidth: 0,
+  },
+  heroTitleBlockCompact: {
+    flex: 0,
+    width: '100%',
+  },
   heroEyebrow: {
     color: '#B8DAF5',
     fontSize: 11,
@@ -408,6 +470,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 21,
     fontWeight: '700',
+    flexShrink: 1,
   },
   statusBadge: {
     flexDirection: 'row',
@@ -417,6 +480,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
     marginLeft: 8,
+    flexShrink: 1,
+    maxWidth: '46%',
+  },
+  statusBadgeCompact: {
+    marginLeft: 0,
+    marginTop: 10,
+    maxWidth: '100%',
   },
   statusDot: {
     width: 7,
@@ -429,6 +499,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '600',
+    flexShrink: 1,
   },
   locationRow: {
     flexDirection: 'row',
@@ -469,6 +540,41 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  smartShiftCard: {
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 13,
+    marginBottom: 23,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5EDF4',
+    shadowColor: '#173A5A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 7,
+    elevation: 1,
+  },
+  smartShiftIcon: {
+    width: 45,
+    height: 45,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 15,
+    backgroundColor: '#EAF3FB',
+  },
+  smartShiftCopy: { flex: 1, minWidth: 0, marginHorizontal: 11 },
+  smartShiftTitle: { color: '#1C344B', fontSize: 13, fontWeight: '800' },
+  smartShiftDescription: { color: '#8291A1', fontSize: 10, lineHeight: 15, marginTop: 4 },
+  smartShiftArrow: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+    backgroundColor: '#F1F6FA',
   },
   sectionHeading: {
     flexDirection: 'row',

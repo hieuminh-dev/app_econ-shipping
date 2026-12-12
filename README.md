@@ -1,70 +1,253 @@
-# SFlash mobile app
+# SFLASH: Full Stack Ecommerce Mobile and Web Documentation
 
-## Run with Expo Go
+SFLASH is a full-stack delivery and ecommerce application. This folder contains the React Native/Expo frontend for customers, shippers and administrators, including a responsive web admin interface. The API runs from [AppMobile_server-main](../AppMobile_server-main/).
 
-Use Node.js 22.13 or newer with this Expo SDK. Install the project's dependencies, then start Metro:
+## Features
+
+### Customer
+
+- Register, login and update customer profiles.
+- Browse products, manage the cart and create orders.
+- Upload package photos and track order status.
+- View shipper location and route ETA when data is available.
+- Receive in-app and Expo push notifications.
+
+### Shipper
+
+- View assigned orders and update delivery status.
+- Send foreground GPS locations and use suggested routes.
+- Complete deliveries with photos and OTP verification.
+
+### Admin
+
+- Manage users, products and orders.
+- View SLA risk, delivery-area hotspots and shipper performance.
+- Use the admin Control Tower and read-only Copilot.
+- Manage orders from the responsive web interface.
+
+## Technology Stack
+
+### Frontend
+
+- React Native 0.88
+- Expo SDK 58
+- React 19
+- React Navigation
+- NativeWind/Tailwind CSS
+- Axios
+- AsyncStorage
+- Expo Location, Notifications and Image Picker
+- React Native Maps
+- React Native Chart Kit
+
+### Backend
+
+- Node.js
+- Express
+- Firebase Realtime Database
+- Firebase Admin SDK
+- JWT
+- Cloudinary
+- Gemini API
+- OpenStreetMap Nominatim and OSRM
+- Socket.IO
+
+## Requirements
+
+- Windows 10/11 or a compatible operating system
+- Node.js 22.13 or newer
+- npm
+- Android Studio and Android SDK for emulator testing
+- Expo Go for a physical Android or iOS device
+- A running backend from [AppMobile_server-main](../AppMobile_server-main/)
+
+## Project Structure
+
+```text
+App_ghtk-main/                 # React Native and Expo frontend
+  App.tsx                     # Mobile entry
+  App.web.tsx                 # Web admin entry
+  app.config.js               # Public Expo environment configuration
+  package.json
+  src/
+    config/
+    navigation/
+    screens/
+    services/
+
+AppMobile_server-main/         # Node.js/Express backend
+  server.js
+  src/routes/
+  src/controllers/
+  src/services/
+```
+
+## Local Setup
+
+### 1. Start the backend
+
+Follow [the backend setup guide](../AppMobile_server-main/README.md).
 
 ```powershell
+cd "E:\ĐNT\AppMobile_server-main"
+Copy-Item .env.example .env
+npm ci
+npm start
+```
+
+Fill in `.env` before starting. Verify the backend:
+
+```powershell
+curl.exe http://localhost:3000/
+```
+
+Expected response:
+
+```json
+{"message":"Welcome to the server"}
+```
+
+### 2. Install and configure the frontend
+
+```powershell
+cd "E:\ĐNT\App_ghtk-main"
 npm ci --legacy-peer-deps
+Copy-Item .env.example .env
+```
+
+Set `.env` for a local backend:
+
+```env
+EXPO_PUBLIC_API_URL=http://<computer-ipv4>:3000
+```
+
+Find the IPv4 address:
+
+```powershell
+ipconfig
+```
+
+Do not include `/api` at the end. Use `localhost` only when both the Expo web app and backend run on the same computer.
+
+For a physical phone, `localhost` and `127.0.0.1` refer to the phone, not the development computer. Use the computer's IPv4 address and allow Node.js through Windows Firewall.
+
+For a deployed backend:
+
+```env
+EXPO_PUBLIC_API_URL=https://<service-name>.onrender.com
+```
+
+Never put Firebase service-account JSON, JWT secrets or Cloudinary API secrets in the frontend `.env`.
+
+The API origin is read in `src/config/api.config.ts`. The frontend automatically appends `/api`.
+
+## Run the Mobile App
+
+Install Expo Go on the phone, then start Metro:
+
+```powershell
+cd "E:\ĐNT\App_ghtk-main"
 npm run start:expo-go
 ```
 
-The default Expo Go command uses an Expo tunnel, so a phone on 4G or a different network can reach Metro. Scan the newly generated QR code:
+Scan the QR code:
 
-- **Android:** scan it from Expo Go, or run `npm run start:expo-go:android` to open an Android emulator.
-- **iPhone/iPad:** scan it with the Camera app or Expo Go, then choose **Open in Expo Go**. The iOS script also starts Metro; it works on Windows with a physical iPhone. The iOS Simulator requires macOS.
-- If the phone and computer are on the same Wi-Fi, `npm run start:expo-go:lan` uses the faster local-network connection.
-- If Expo Go still shows an error, open **View error log** and check the first red error; do not keep reloading the same QR code.
-- If iOS connects but Android stays on the loading screen, update Expo Go from Google Play, stop Metro, then run `npm run start:expo-go -- --clear` and scan the new tunnel QR code. Avoid the LAN script when the phone cannot reach the computer's local IP; allow Node.js through the computer's firewall if prompted.
-- Start Metro with the project script (`npm run start:expo-go`) so it uses this project's Expo CLI and SDK; do not use a separately installed global `expo` command. After changing dependencies, restart Metro with `--clear`.
+- Android: open Expo Go and scan the QR code.
+- iOS: scan with the Camera app, then open the project in Expo Go.
 
-## Admin web
+Use the phone and computer on the same Wi-Fi:
 
-Run `npm run web` to open the responsive admin interface in a browser. Sign in with an admin account; the navigation switches to a desktop sidebar on wide screens and stays as a bottom tab bar on phones and narrow windows. Admin users, orders, and reports use web-optimized responsive layouts while sharing the same API and visual system as the mobile app.
+```powershell
+npm run start:expo-go:lan
+```
 
-The web admin reports page includes an explainable 48-hour SLA risk monitor, delivery-area hotspots, route ETA when fresh shipper GPS is available, and a read-only Copilot. Questions about risks, busy areas, and shipper performance are answered from verified order metrics with evidence; Gemini only summarizes aggregate metrics for general questions and receives no order IDs, addresses, names, or shipper IDs. SLA deadlines are operational rules, not ML probabilities or route ETAs. Copilot never executes actions—an admin must review and confirm changes in order management.
+Open Android directly:
 
-Expo Push notifications require notification permission and a valid EAS project ID. Use a development or production build to verify real push delivery; the admin web interface uses in-app notices for new orders.
+```powershell
+npm run start:expo-go:android
+```
 
-The project SDK must be compatible with the Expo Go app installed on the phone. For this project, use Expo Go for the SDK version configured in `package.json`.
+After changing `.env` or dependencies:
 
-Expo Go can only run native modules included in its Expo SDK. If a screen later requires a custom native module, use a development build for that feature instead.
+```powershell
+npm run start:expo-go -- --clear
+```
 
-Shipper location uses `expo-location`, which is available in Expo Go. Allow location access when prompted. While the shipper dashboard is open, it syncs foreground GPS updates about every 30 seconds; customer order details refresh status/location about every 15 seconds and automatically refresh the route ETA at most once per minute (customers can also refresh it manually). This is foreground, near-real-time tracking, not background tracking.
+### Native development builds
 
-## Connect to the deployed backend
+```powershell
+npm run android
+npm run ios
+```
 
-1. Deploy `AppMobile_server-main` to Render by following its [backend deployment guide](../AppMobile_server-main/README.md). Copy the service's public HTTPS URL, for example `https://your-service.onrender.com`.
-2. In this app's local `.env`, set the URL **without** `/api`:
+These commands build and launch native apps instead of using Expo Go. `npm run ios` requires macOS or a compatible remote build workflow.
 
-   ```env
-   EXPO_PUBLIC_API_URL=https://your-service.onrender.com
-   ```
+## Run the Web Admin
 
-   Or copy `.env.example` to `.env` and replace the example host. This URL is public app configuration; never put Firebase, JWT, or Cloudinary secrets in the Expo app.
-3. Start Expo again so it bundles the new value:
+Start the responsive admin interface:
 
-   ```powershell
-   nvm use 22.16.0
-   & "$env:NVM_HOME\v22.16.0\npm.cmd" run start:expo-go -- --clear
-   ```
+```powershell
+cd "E:\ĐNT\App_ghtk-main"
+npm run web
+```
 
-   Use the new QR code in Expo Go. On a physical phone, use the public HTTPS Render URL, not `localhost`.
-4. Verify the backend URL in a browser or PowerShell:
+Open the URL printed by Expo, usually `http://localhost:8081`.
 
-   ```powershell
-   curl.exe https://your-service.onrender.com/
-   ```
+Sign in with an account whose role is `admin`. The web layout uses a desktop sidebar on wide screens and a bottom tab bar on narrow screens.
 
-   A working server returns `{"message":"Welcome to the server"}`. The app builds API routes under `/api` itself; the frontend also uses this host for legacy backend image URLs.
+Press `Ctrl+C` in the terminal to stop Expo or the web server.
 
-The API host is read centrally from `EXPO_PUBLIC_API_URL` in `src/config/api.config.ts`. If this variable is omitted, the app keeps using the existing `ghtk-backend.onrender.com` service.
-For compatibility with an existing local `.env`, the app config also accepts the legacy `API_URL_API` variable and embeds that public API origin in Expo's runtime configuration.
+## Testing Instructions
 
-Shipper geocoding and route requests are sent through the authenticated backend using the public OpenStreetMap Nominatim and OSRM services; no map API key or payment card is required. Public endpoints have rate limits and no uptime guarantee, so they are intended for low-volume testing. The app displays OpenStreetMap attribution on maps that show these routes.
+### Backend check
 
-**Before pushing the frontend repository:** the existing `.env` file is tracked by Git. Untrack it while keeping the local file (`git rm --cached .env`), then commit the `.gitignore` change. Review the file locally and rotate any credentials it may contain. Do not commit `.env`; `.env.example` is safe to share.
+```powershell
+cd "E:\ĐNT\AppMobile_server-main"
+npm test
+npm start
+curl.exe http://localhost:3000/
+```
 
-## Native development builds
+### Frontend check
 
-The existing `npm run android` and `npm run ios` commands use `expo run:*` to build and launch a native app; they are not the Expo Go workflow.
+```powershell
+cd "E:\ĐNT\App_ghtk-main"
+npm test
+```
+
+### Manual test flow
+
+1. Start the backend.
+2. Start the mobile app or web admin.
+3. Confirm the app can reach `/api`.
+4. Register a customer account and log in.
+5. Add products to the cart and create an order.
+6. Verify an admin account can view and update the order.
+7. Verify the shipper account can see and update assigned orders.
+8. Confirm package images and delivery proof appear as HTTPS Cloudinary URLs.
+
+Expo Push notifications require notification permission and a valid development or production build.
+
+## Deploy the Frontend
+
+Set `EXPO_PUBLIC_API_URL` to the public HTTPS origin of the backend. A hosted backend URL must not include `/api`.
+
+```powershell
+cd "E:\ĐNT\App_ghtk-main"
+npx eas-cli build --platform android
+npx eas-cli build --platform ios
+npx eas-cli build --platform web
+```
+
+Follow [the backend deployment guide](../AppMobile_server-main/README.md) before configuring the deployed frontend.
+
+## Troubleshooting
+
+- `Unable to connect`: verify the backend is running and use the computer IPv4 address for a physical phone.
+- `404` API responses: remove `/api` from `EXPO_PUBLIC_API_URL`; the app appends `/api` itself.
+- Environment changes are missing: restart Metro with `npm run start:expo-go -- --clear`.
+- Expo Go cannot open the app: update Expo Go and confirm it is compatible with Expo SDK 58.
+- Android loading screen: try tunnel or LAN mode, allow Node.js through the firewall and rescan the QR code.
+- iOS physical device cannot connect: use tunnel mode or confirm both devices can reach the computer.
+- Web navigation reload returns to login: this is normal if no valid admin session is stored in the browser.
+- Firebase, Cloudinary or Gemini errors: inspect backend logs; never place secrets in this README or frontend `.env`.

@@ -35,9 +35,15 @@ interface Order {
     phone: string;
     address: string;
   };
+  shipperId?: number | string;
+  shipperName?: string;
+  shipperPhone?: string;
+  shipper?: {
+    name: string;
+    phone: string;
+  } | null;
   createdAt?: string;
   description?: string;
-  shipperId?: number | string;
   shipperLocation?: {
     latitude: number;
     longitude: number;
@@ -46,7 +52,13 @@ interface Order {
   deliveryProof?: {
     photoUrl?: string;
     capturedAt?: string;
+    location?: {
+      latitude: number;
+      longitude: number;
+      distanceFromRecipientMeters?: number;
+    };
   };
+  deliveryOtp?: string | null;
 }
 
 interface Location {
@@ -728,6 +740,39 @@ const OrderDetailScreen = () => {
             </View>
           </View>
 
+          {order.shipperId ? (
+            <View className="mb-5 bg-white rounded-xl p-4 shadow-sm">
+              <Text className="text-base font-bold text-gray-800 mb-3">Shipper phụ trách</Text>
+              <View className="flex flex-row items-center mb-2">
+                <Text className="w-32 text-sm text-gray-600">Tên:</Text>
+                <Text className="flex-1 text-sm text-gray-800">
+                  {order.shipper?.name || order.shipperName || 'Đang cập nhật'}
+                </Text>
+              </View>
+              <View className="flex flex-row items-center">
+                <Text className="w-32 text-sm text-gray-600">Số điện thoại:</Text>
+                <Text className="flex-1 text-sm text-gray-800">
+                  {order.shipper?.phone || order.shipperPhone || 'Chưa cập nhật'}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {order.deliveryOtp ? (
+            <View className="mb-5 bg-blue-50 rounded-xl p-4 border border-blue-100">
+              <View className="flex-row items-center">
+                <Ionicons name="shield-checkmark-outline" size={20} color="#1768A5" />
+                <Text className="text-sm font-bold text-blue-900 ml-2">Mã xác nhận người nhận</Text>
+              </View>
+              <Text className="text-3xl font-extrabold tracking-widest text-blue-800 mt-3">
+                {order.deliveryOtp}
+              </Text>
+              <Text className="text-xs leading-5 text-blue-700 mt-2">
+                Chia sẻ mã này riêng với người nhận để họ đưa shipper khi nhận hàng. Shipper không thể xem mã.
+              </Text>
+            </View>
+          ) : null}
+
           {order.packagePhotos && order.packagePhotos.length > 0 && (
             <View className="mb-5 bg-white rounded-xl p-4 shadow-sm">
               <Text className="text-base font-bold text-gray-800 mb-3">Hình ảnh gói hàng</Text>
@@ -755,6 +800,14 @@ const OrderDetailScreen = () => {
               {order.deliveryProof.capturedAt ? (
                 <Text className="text-xs text-gray-500 mt-2">
                   Ghi nhận lúc {new Date(order.deliveryProof.capturedAt).toLocaleString('vi-VN')}
+                </Text>
+              ) : null}
+              {order.deliveryProof.location ? (
+                <Text className="text-xs text-emerald-700 mt-1">
+                  GPS giao hàng đã xác minh
+                  {Number.isFinite(Number(order.deliveryProof.location.distanceFromRecipientMeters))
+                    ? ` · cách địa chỉ nhận ${Math.round(Number(order.deliveryProof.location.distanceFromRecipientMeters))} m`
+                    : ''}
                 </Text>
               ) : null}
             </View>

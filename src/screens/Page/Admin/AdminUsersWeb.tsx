@@ -12,6 +12,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { User } from '../../../services/admin.service';
 
 type RoleFilter = 'all' | 'customer' | 'shipper' | 'admin';
@@ -171,11 +173,12 @@ const AdminUsersWeb: React.FC<AdminUsersWebProps> = ({
   ];
 
   return (
-    <View style={styles.page}>
-      <View style={styles.pageHeader}>
+    <SafeAreaView style={styles.page} edges={['top']}>
+      <StatusBar style="dark" />
+      <View style={[styles.pageHeader, !isDesktop && styles.mobilePageHeader]}>
         <View style={styles.headingCopy}>
           <Text style={styles.eyebrow}>TÀI KHOẢN & PHÂN QUYỀN</Text>
-          <Text style={styles.pageTitle}>Quản lý người dùng</Text>
+          <Text style={[styles.pageTitle, !isDesktop && styles.mobilePageTitle]}>Quản lý người dùng</Text>
           <Text style={styles.pageSubtitle}>Theo dõi hồ sơ và quyền truy cập trên toàn hệ thống.</Text>
         </View>
         <TouchableOpacity
@@ -193,7 +196,7 @@ const AdminUsersWeb: React.FC<AdminUsersWebProps> = ({
         </TouchableOpacity>
       </View>
 
-      <View style={styles.content}>
+      <View style={[styles.content, !isDesktop && styles.mobileContent]}>
         <View style={styles.summaryRow}>
           {[
             { label: 'Tổng tài khoản', count: roleCounts.all, icon: 'people-outline' as const, tone: 'blue' },
@@ -365,7 +368,7 @@ const AdminUsersWeb: React.FC<AdminUsersWebProps> = ({
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -385,6 +388,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E8EEF4',
   },
+  mobilePageHeader: {
+    minHeight: 96,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   headingCopy: {
     flex: 1,
   },
@@ -399,6 +407,9 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     marginTop: 5,
+  },
+  mobilePageTitle: {
+    fontSize: 20,
   },
   pageSubtitle: {
     color: '#8291A1',
@@ -432,6 +443,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 20,
     paddingBottom: 22,
+  },
+  mobileContent: {
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 18,
   },
   summaryRow: {
     flexDirection: 'row',

@@ -10,6 +10,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import {
   askAdminCopilot,
   getAdminOrderRouteEstimate,
@@ -195,11 +197,12 @@ const AdminReportsWeb = () => {
   const hotspotMaxOrders = Math.max(1, ...(slaDashboard?.hotspots.map((hotspot) => hotspot.openOrders) || []));
 
   return (
-    <View style={styles.page}>
-      <View style={styles.pageHeader}>
+    <SafeAreaView style={styles.page} edges={['top']}>
+      <StatusBar style="dark" />
+      <View style={[styles.pageHeader, !isDesktop && styles.mobilePageHeader]}>
         <View style={styles.headingCopy}>
           <Text style={styles.eyebrow}>PHÂN TÍCH VẬN HÀNH</Text>
-          <Text style={styles.pageTitle}>Thống kê hệ thống</Text>
+          <Text style={[styles.pageTitle, !isDesktop && styles.mobilePageTitle]}>Thống kê hệ thống</Text>
           <Text style={styles.pageSubtitle}>Trung tâm điều hành AI · rủi ro giao hàng, điểm nóng và hiệu suất shipper.</Text>
         </View>
         <TouchableOpacity
@@ -213,7 +216,7 @@ const AdminReportsWeb = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.content, !isDesktop && styles.mobileContent]} showsVerticalScrollIndicator={false}>
         {error ? (
           <View style={styles.errorBanner}>
             <Ionicons name="alert-circle-outline" size={18} color="#B54745" />
@@ -233,7 +236,7 @@ const AdminReportsWeb = () => {
           <>
             <View style={styles.metricsGrid}>
               {metricCards.map((card) => (
-                <View key={card.title} style={[styles.metricCard, { width: width >= 1440 ? '23.8%' : width >= 700 ? '48.8%' : '100%' }]}>
+                <View key={card.title} style={[styles.metricCard, { width: width >= 1440 ? '23.8%' : width >= 700 ? '48.8%' : '47.5%' }]}>
                   <View style={styles.metricTop}>
                     <View style={[styles.metricIcon, { backgroundColor: metricBackgrounds[card.tone] }]}>
                       <Ionicons name={card.icon} size={20} color={card.tone === 'blue' ? '#2865B6' : card.tone === 'violet' ? '#7356C8' : card.tone === 'orange' ? '#C27A2E' : '#16805E'} />
@@ -331,14 +334,14 @@ const AdminReportsWeb = () => {
             </View>
 
             <View style={styles.slaPanel}>
-              <View style={styles.panelHeading}>
-                <View>
+              <View style={[styles.panelHeading, !isDesktop && styles.mobilePanelHeading]}>
+                <View style={styles.panelHeadingCopy}>
                   <Text style={styles.panelTitle}>SLA giao hàng</Text>
                   <Text style={styles.panelSubtitle}>
-                  Hạn tham chiếu {slaDashboard?.slaHours ?? 48} giờ từ lúc tạo đơn. Cảnh báo theo ngưỡng minh bạch, không phải xác suất ML.
+                    Hạn tham chiếu {slaDashboard?.slaHours ?? 48} giờ từ lúc tạo đơn. Cảnh báo theo ngưỡng minh bạch, không phải xác suất ML.
                   </Text>
                 </View>
-                <View style={[styles.panelIcon, styles.slaIcon]}>
+                <View style={[styles.panelIcon, styles.slaIcon, styles.fixedPanelIcon]}>
                   <Ionicons name="time-outline" size={18} color="#B76B22" />
                 </View>
               </View>
@@ -391,7 +394,7 @@ const AdminReportsWeb = () => {
                   {slaDashboard.atRiskOrders.length ? (
                     <View style={styles.riskList}>
                       {slaDashboard.atRiskOrders.slice(0, 10).map((order) => (
-                        <View key={order.orderId} style={styles.riskRow}>
+                        <View key={order.orderId} style={[styles.riskRow, !isDesktop && styles.mobileRiskRow]}>
                           <View style={[
                             styles.riskDot,
                             order.riskLevel === 'overdue' ? styles.riskDotOverdue : styles.riskDotAtRisk
@@ -419,8 +422,8 @@ const AdminReportsWeb = () => {
                               <Text style={styles.routeEtaError}>{routeEstimates[order.orderId].error}</Text>
                             ) : null}
                           </View>
-                            <View style={styles.riskActions}>
-                              <Text style={styles.riskDeadline}>
+                            <View style={[styles.riskActions, !isDesktop && styles.mobileRiskActions]}>
+                              <Text style={[styles.riskDeadline, !isDesktop && styles.mobileRiskDeadline]}>
                                 SLA: {formatDateTime(order.expectedDeliveryAt)}
                               </Text>
                               {order.canEstimateRoute ? (
@@ -454,12 +457,12 @@ const AdminReportsWeb = () => {
             </View>
 
             <View style={styles.hotspotPanel}>
-              <View style={styles.panelHeading}>
-                <View>
+              <View style={[styles.panelHeading, !isDesktop && styles.mobilePanelHeading]}>
+                <View style={styles.panelHeadingCopy}>
                   <Text style={styles.panelTitle}>Điểm nóng giao hàng</Text>
                   <Text style={styles.panelSubtitle}>Khu vực được xếp theo số đơn mở và mức độ trễ cần ưu tiên.</Text>
                 </View>
-                <View style={styles.hotspotIcon}>
+                <View style={[styles.hotspotIcon, styles.fixedPanelIcon]}>
                   <Ionicons name="location-outline" size={18} color="#C06A35" />
                 </View>
               </View>
@@ -590,7 +593,7 @@ const AdminReportsWeb = () => {
           </>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -607,9 +610,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E8EEF4',
   },
+  mobilePageHeader: {
+    minHeight: 96,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   headingCopy: { flex: 1 },
   eyebrow: { color: '#5082A8', fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
   pageTitle: { color: '#1C344B', fontSize: 24, fontWeight: '800', marginTop: 5 },
+  mobilePageTitle: { fontSize: 20 },
   pageSubtitle: { color: '#8291A1', fontSize: 12, marginTop: 5 },
   refreshButton: {
     minHeight: 42,
@@ -629,6 +638,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 20,
     paddingBottom: 30,
+  },
+  mobileContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 24,
   },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
   metricCard: {
@@ -693,6 +707,7 @@ const styles = StyleSheet.create({
   riskListCaption: { color: '#8998A6', fontSize: 10 },
   riskList: { borderTopWidth: 1, borderTopColor: '#EDF1F5' },
   riskRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F0F3F6', paddingVertical: 9 },
+  mobileRiskRow: { flexWrap: 'wrap', alignItems: 'flex-start' },
   riskDot: { width: 8, height: 8, borderRadius: 4, marginRight: 10 },
   riskDotOverdue: { backgroundColor: '#D06460' },
   riskDotAtRisk: { backgroundColor: '#D99535' },
@@ -702,6 +717,15 @@ const styles = StyleSheet.create({
   riskSignal: { color: '#9A7441', fontSize: 9, lineHeight: 14, marginTop: 3 },
   riskDeadline: { color: '#6E8090', fontSize: 10, marginLeft: 12, textAlign: 'right' },
   riskActions: { alignItems: 'flex-end', marginLeft: 12 },
+  mobileRiskActions: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginLeft: 0,
+    marginTop: 7,
+  },
+  mobileRiskDeadline: { marginLeft: 18, textAlign: 'left' },
   routeEtaButton: { minHeight: 28, justifyContent: 'center', paddingHorizontal: 8, marginTop: 4, borderRadius: 8, backgroundColor: '#EDF5FB' },
   routeEtaButtonText: { color: '#1768A5', fontSize: 9, fontWeight: '700' },
   routeEtaUnavailable: { color: '#97A3AE', fontSize: 8, marginTop: 5, textAlign: 'right', maxWidth: 130 },
@@ -771,9 +795,12 @@ const styles = StyleSheet.create({
   evidenceLabel: { flex: 1, color: '#736B91', fontSize: 9, fontWeight: '600' },
   evidenceValue: { flex: 1.4, color: '#435C71', fontSize: 9, textAlign: 'right' },
   panelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  panelTitle: { color: '#29435A', fontSize: 14, fontWeight: '800' },
-  panelSubtitle: { color: '#8998A6', fontSize: 10, marginTop: 4 },
+  mobilePanelHeading: { alignItems: 'flex-start' },
+  panelHeadingCopy: { flex: 1, minWidth: 0, marginRight: 12 },
+  panelTitle: { color: '#29435A', fontSize: 14, fontWeight: '800', flexShrink: 1 },
+  panelSubtitle: { color: '#8998A6', fontSize: 10, lineHeight: 15, marginTop: 4, flexShrink: 1 },
   panelIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EAF3FB' },
+  fixedPanelIcon: { flexShrink: 0 },
   statusPanelIcon: { backgroundColor: '#F0EDFF' },
   roleSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 9, marginTop: 19 },
   roleCard: {

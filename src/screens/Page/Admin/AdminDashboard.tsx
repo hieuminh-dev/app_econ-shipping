@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Alert, Platform } from 'react-native'
 import { getAllUsers, deleteUser, updateUserRole, User } from '../../../services/admin.service'
-import { UserManagement } from './components/UserManagement'
 import AdminUsersWeb from './AdminUsersWeb'
 
 const AdminDashboard = () => {
@@ -92,9 +91,7 @@ const AdminDashboard = () => {
     setNewRole,
   }
 
-  return Platform.OS === 'web'
-    ? <AdminUsersWeb {...managementProps} error={errorMessage} />
-    : <UserManagement {...managementProps} />
+  return <AdminUsersWeb {...managementProps} error={errorMessage} />
 }
 
 export default AdminDashboard
